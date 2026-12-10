@@ -1,0 +1,40 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Build
+        run: gradle build --no-daemon --console=plain > build.log 2>&1 || echo failed > failed.flag
+      - name: Publish log
+        if: always()
+        run: |
+          mkdir -p /tmp/lg
+          grep -E "error:|FAILED|What went wrong|BUILD|Caused by|symbol:|location:" build.log | head -80 > /tmp/lg/last.txt || true
+          grep -B1 -A3 "error:" build.log | head -150 >> /tmp/lg/last.txt || true
+          tail -n 30 build.log >> /tmp/lg/last.txt
+          cd /tmp/lg
+          git init -q
+          git checkout -q -b buildlog
+          git add .
+          git -c user.name=ci -c user.email=ci@example.com commit -qm log
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" buildlog
+      - name: Fail if build failed
+        run: test ! -f failed.flag
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "v0.1.${{ github.run_number }}" build/libs/*.jar --title "New Year build ${{ github.run_number }}" --notes "Auto build"
