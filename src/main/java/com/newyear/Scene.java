@@ -16,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameRules;
@@ -39,7 +40,7 @@ public class Scene {
 
     private record Saved(ServerLevel level, double x, double y, double z, float yRot, float xRot) {}
 
-    private static final int[] LINE_Z = {20, 48, 76, 100};
+    private static final int[] LINE_Z = {18, 40, 62, 84};
     private static final String[] LINES = {
             "Ты точно уверен, что это здесь?",
             "Уверен. Почти пришли.",
@@ -53,7 +54,7 @@ public class Scene {
     private final Map<UUID, Saved> saved = new HashMap<>();
     private final int oy = 64;
     private final SceneBuilder builder;
-    private final boolean prevSpawning;
+    private final int prevTick;
     private final boolean[] opened = new boolean[PathMath.COURT_Z - PathMath.WALL_Z];
     private Phase phase = Phase.PREP;
     private int timer = 0;
@@ -63,8 +64,9 @@ public class Scene {
         this.server = server;
         this.level = level;
         this.builder = new SceneBuilder(level, 0, oy, 0);
-        this.prevSpawning = level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
-        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
+        // чтобы фонари и светящиеся блоки не растапливали снег
+        this.prevTick = level.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
+        level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(0, server);
         for (ServerPlayer p : players) {
             ids.add(p.getUUID());
             saved.put(p.getUUID(), new Saved(p.serverLevel(), p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()));
@@ -93,6 +95,10 @@ public class Scene {
             }
         }
         active = new Scene(server, lvl, list);
+    }
+
+    public static boolean isActive() {
+        return active != null;
     }
 
     public static void abort() {
@@ -148,7 +154,8 @@ public class Scene {
             case KNOCK -> {
                 BlockPos door = new BlockPos(0, oy + 3, PathMath.DOOR_Z);
                 if (timer == 50 || timer == 68 || timer == 86) {
-                    level.playSound(null, door, SoundType.WOOD.getHitSound(), SoundSource.BLOCKS, 0.7F, 0.85F);
+                    level.playSound(null, 0.5, oy + 3, PathMath.DOOR_Z, SoundType.WOOD.getHitSound(), SoundSource.MASTER, 4.0F, 0.9F);
+                    level.playSound(null, 0.5, oy + 3, PathMath.DOOR_Z, SoundEvents.NOTE_BLOCK_BASEDRUM.value(), SoundSource.MASTER, 3.0F, 0.6F);
                     for (ServerPlayer p : ps) p.swing(InteractionHand.MAIN_HAND, true);
                 }
                 if (timer >= 170) {
@@ -216,8 +223,8 @@ public class Scene {
     }
 
     private void openSlice(int rz) {
-        for (int rx = -2; rx <= 2; rx++)
-            for (int ry = 1; ry <= 4; ry++)
+        for (int rx = -1; rx <= 1; rx++)
+            for (int ry = 1; ry <= 3; ry++)
                 level.setBlock(new BlockPos(rx, oy + ry, rz), Blocks.AIR.defaultBlockState(), 2);
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.SPRUCE_LEAVES.defaultBlockState()),
                 0.5, oy + 2.0, rz + 0.5, 6, 1.5, 0.8, 0.3, 0.01);
@@ -246,7 +253,7 @@ public class Scene {
     }
 
     private void finish() {
-        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(prevSpawning, server);
+        level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(prevTick, server);
         builder.release();
         for (ServerPlayer p : players()) {
             Saved s = saved.get(p.getUUID());

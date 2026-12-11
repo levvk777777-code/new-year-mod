@@ -8,6 +8,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -17,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
@@ -146,12 +152,35 @@ public class ClientScene {
         tickSubtitle(mc);
         if (walking && mc.player != null) {
             LocalPlayer pl = mc.player;
-            double tx = PathMath.centerX(pl.getZ() + 5.0) + lateral;
+            boolean sq = inSqueeze(pl.getZ());
+            double lat = sq ? lateral * 0.1 : lateral;
+            double tx = PathMath.centerX(pl.getZ() + 5.0) + 0.5 + lat;
             double dx = tx - pl.getX();
             float yaw = (float) (Mth.atan2(-dx, 5.0) * (180.0 / Math.PI));
             float cur = pl.getYRot();
             pl.setYRot(cur + Mth.wrapDegrees(yaw - cur) * 0.15f);
             pl.setXRot(Mth.lerp(0.1f, pl.getXRot(), 6f));
+        }
+        squeezeEffects(mc);
+    }
+
+    private static boolean inSqueeze(double z) {
+        return z >= PathMath.WALL_Z - 1.5 && z <= PathMath.COURT_Z + 0.5;
+    }
+
+    /** Протискивание сквозь ветки: листья летят вокруг игроков, тихий шорох. */
+    private static void squeezeEffects(Minecraft mc) {
+        if (!camOn || mc.level == null) return;
+        BlockParticleOption leaf = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.SPRUCE_LEAVES.defaultBlockState());
+        for (AbstractClientPlayer pl : mc.level.players()) {
+            if (!inSqueeze(pl.getZ())) continue;
+            for (int i = 0; i < 2; i++) {
+                mc.level.addParticle(leaf, pl.getX() + (mc.level.random.nextDouble() - 0.5), pl.getY() + 0.3 + mc.level.random.nextDouble() * 1.4,
+                        pl.getZ() + (mc.level.random.nextDouble() - 0.5), 0, 0.02, 0);
+            }
+            if (mc.level.getGameTime() % 5 == 0) {
+                mc.level.playLocalSound(pl.getX(), pl.getY(), pl.getZ(), SoundType.GRASS.getStepSound(), SoundSource.AMBIENT, 0.35f, 0.6f, false);
+            }
         }
     }
 
@@ -199,7 +228,7 @@ public class ClientScene {
         double perpX = dirZ, perpZ = -dirX;
         double t = Mth.clamp((cz - 108.0) / 10.0, 0.0, 1.0);
         double f = Mth.lerp(t, 4.2, -5.0);
-        double lat = -2.6;
+        double lat = Mth.lerp(t, -3.2, -2.6);
         double wx = cx + dirX * f + perpX * lat;
         double wz = cz + dirZ * f + perpZ * lat;
         double wy = cy + 1.6;
@@ -211,15 +240,34 @@ public class ClientScene {
         double hd = Math.sqrt(ddx * ddx + ddz * ddz);
         e.setYaw((float) (Mth.atan2(-ddx, ddz) * (180.0 / Math.PI)));
         e.setPitch((float) (-(Mth.atan2(ddy, hd) * (180.0 / Math.PI))));
+        if (inSqueeze(cz)) e.setRoll((float) (Math.sin((mc.level.getGameTime() + pt) * 0.35) * 1.4));
     }
 
     @SubscribeEvent
     public static void onInput(MovementInputUpdateEvent e) {
         if (walking) {
-            e.getInput().forwardImpulse = 0.5f;
+            e.getInput().forwardImpulse = inSqueeze(mc0().player.getZ()) ? 0.28f : 0.65f;
             e.getInput().leftImpulse = 0.0f;
             e.getInput().up = true;
             e.getInput().jumping = false;
+        }
+    }
+
+    private static Minecraft mc0() {
+        return Minecraft.getInstance();
+    }
+
+    /** Мышкой во время сцены крутить нельзя. */
+    @SubscribeEvent
+    public static void onTurn(CalculatePlayerTurnEvent e) {
+        if (sceneActive) e.setMouseSensitivity(0.0);
+    }
+
+    /** Меню паузы до и во время сцены показывает чёрный фон, а не мир за ним. */
+    @SubscribeEvent
+    public static void onScreenRender(ScreenEvent.Render.Pre e) {
+        if ((menuLocked || sceneActive) && e.getScreen() instanceof PauseScreen) {
+            e.getGuiGraphics().fill(0, 0, e.getScreen().width, e.getScreen().height, 0xFF000000);
         }
     }
 

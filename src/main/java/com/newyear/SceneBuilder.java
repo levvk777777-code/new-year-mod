@@ -5,6 +5,7 @@ import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
@@ -32,6 +33,13 @@ public class SceneBuilder {
     private static final BlockState PACKED = Blocks.PACKED_ICE.defaultBlockState();
     private static final BlockState BLUE = Blocks.BLUE_ICE.defaultBlockState();
 
+    private static final BlockState MOSSY = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
+    private static final BlockState CRACKED = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
+    private static final BlockState ANDESITE = Blocks.ANDESITE.defaultBlockState();
+    private static final BlockState COBBLE = Blocks.COBBLESTONE.defaultBlockState();
+    private static final BlockState MOSSY_COBBLE = Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+
+    private final Random pal = new Random(4242);
     private final ServerLevel level;
     private final int ox, oy, oz;
     private final int cxMin, cxMax, czMin, czMax;
@@ -187,9 +195,18 @@ public class SceneBuilder {
                 for (int ry = 1; ry <= 14; ry++) {
                     if (ry >= 11 && Math.abs(rx) > 6) continue;
                     if (ry >= 13 && Math.abs(rx) > 4) continue;
-                    boolean gap = Math.abs(rx) <= 2 && ry <= 4;
+                    boolean gap = Math.abs(rx) <= 1 && ry <= 3;
                     if (!gap && r.nextInt(14) == 0) continue;
                     rel(rx, ry, rz, LEAF);
+                }
+    }
+
+    private void clearLeaves(int rx, int rz) {
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int y = 2; y <= 5; y++) {
+                    BlockPos p = new BlockPos(ox + rx + dx, oy + y, oz + rz + dz);
+                    if (level.getBlockState(p).is(BlockTags.LEAVES)) level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
                 }
     }
 
@@ -199,10 +216,10 @@ public class SceneBuilder {
         int i = 0;
         for (int z = 6; z <= 118; z += 12) {
             int side = (i++ % 2 == 0) ? 3 : -3;
-            int px = PathMath.centerXi(z);
-            rel(px + side, 1, z, fence);
-            rel(px + side, 2, z, fence);
-            rel(px + side, 3, z, lantern);
+            int px = PathMath.centerXi(z) + side;
+            rel(px, 1, z, fence);
+            rel(px, 2, z, lantern);
+            clearLeaves(px, z);
         }
         for (int z = 133; z <= 151; z += 6) {
             for (int sx = -5; sx <= 5; sx += 10) {
@@ -214,25 +231,47 @@ public class SceneBuilder {
         }
     }
 
+    /** Ледяная статуя в виде командного блока: куб с рамкой и светящейся стрелкой на лицевой грани. */
     private void statue(int x, int z) {
-        fill(x - 2, 1, z - 2, x + 2, 2, z + 2, BRICK);
-        fill(x - 1, 3, z, x - 1, 7, z, PACKED);
-        fill(x + 1, 3, z, x + 1, 7, z, PACKED);
-        fill(x - 1, 8, z - 1, x + 1, 13, z + 1, BLUE);
-        fill(x - 2, 12, z, x + 2, 13, z, PACKED);
-        fill(x - 2, 8, z, x - 2, 11, z, PACKED);
-        fill(x + 2, 8, z, x + 2, 11, z, PACKED);
-        fill(x - 1, 14, z - 1, x + 1, 16, z + 1, PACKED);
-        fill(x - 1, 17, z - 1, x + 1, 17, z + 1, BLUE);
-        rel(x, 18, z, BLUE);
-        rel(x, 19, z, BLUE);
-        fill(x + 3, 3, z, x + 3, 19, z, BLUE);
-        rel(x + 3, 20, z, Blocks.SEA_LANTERN.defaultBlockState());
+        int h = 4;
+        for (int dx = -h; dx <= h; dx++)
+            for (int dy = 0; dy <= 8; dy++)
+                for (int dz = -h; dz <= h; dz++) {
+                    int ext = (Math.abs(dx) == h ? 1 : 0) + ((dy == 0 || dy == 8) ? 1 : 0) + (Math.abs(dz) == h ? 1 : 0);
+                    rel(x + dx, 1 + dy, z + dz, ext >= 2 ? PACKED : BLUE);
+                }
+        BlockState glow = Blocks.SEA_LANTERN.defaultBlockState();
+        int fz = z - h;
+        rel(x, 8, fz, glow);
+        for (int dx = -1; dx <= 1; dx++) rel(x + dx, 7, fz, glow);
+        for (int dx = -2; dx <= 2; dx++) rel(x + dx, 6, fz, glow);
+        for (int dx = -3; dx <= 3; dx++) rel(x + dx, 5, fz, glow);
+        for (int dy = 2; dy <= 4; dy++)
+            for (int dx = -1; dx <= 1; dx++) rel(x + dx, dy, fz, glow);
     }
 
     private void statues() {
-        int[][] pos = {{-9, 134}, {9, 134}, {-9, 146}, {9, 146}, {-20, 140}, {20, 140}, {-15, 153}, {15, 153}};
+        int[][] pos = {{-12, 134}, {12, 134}, {-12, 147}, {12, 147}, {-26, 138}, {26, 138}, {-26, 152}, {26, 152}};
         for (int[] p : pos) statue(p[0], p[1]);
+    }
+
+    private BlockState pick(int y) {
+        double d = pal.nextDouble();
+        double m = y <= 8 ? 0.38 : 0.20;
+        if (d < m) return MOSSY;
+        d -= m;
+        if (d < 0.14) return CRACKED;
+        d -= 0.14;
+        if (d < 0.07) return ANDESITE;
+        return BRICK;
+    }
+
+    private void wallsPal(int x1, int y1, int z1, int x2, int y2, int z2) {
+        for (int x = x1; x <= x2; x++)
+            for (int y = y1; y <= y2; y++)
+                for (int z = z1; z <= z2; z++)
+                    if (x == x1 || x == x2 || z == z1 || z == z2)
+                        rel(x, y, z, pick(y));
     }
 
     private int pyramid(int cx, int cz, int hx, int hz, int y, BlockState s, int per) {
@@ -270,23 +309,38 @@ public class SceneBuilder {
     private void castle() {
         int f = PathMath.DOOR_Z;
 
-        // главный зал
-        walls(-30, 1, f, 30, 30, f + 42, BRICK);
+        // главный зал: смесь камня, мха и трещин
+        wallsPal(-30, 1, f, 30, 30, f + 42);
         pyramid(0, f + 21, 31, 22, 31, ROOF, 1);
         fill(-30, 15, f, 30, 16, f, TRIM);
-        fill(-30, 1, f, 30, 2, f, FRAME);
+        for (int x = -30; x <= 30; x++)
+            for (int y = 1; y <= 3; y++) {
+                double d = pal.nextDouble();
+                rel(x, y, f, d < 0.45 ? MOSSY_COBBLE : (d < 0.8 ? COBBLE : FRAME));
+            }
+        for (int px : new int[]{-18, -12, 13, 19}) {
+            fill(px, 1, f - 1, px, 30, f - 1, TRIM);
+            fill(px, 1, f - 1, px, 2, f - 1, FRAME);
+        }
 
-        // угловые башни
+        // угловые башни: пояса, угловые колонны, мох внизу
         int[][] towers = {{-30, f}, {30, f}, {-30, f + 42}, {30, f + 42}};
         for (int[] t : towers) {
-            walls(t[0] - 5, 1, t[1] - 5, t[0] + 5, 56, t[1] + 5, BRICK);
-            fill(t[0] - 5, 1, t[1] - 5, t[0] + 5, 2, t[1] - 5, FRAME);
+            wallsPal(t[0] - 5, 1, t[1] - 5, t[0] + 5, 56, t[1] + 5);
+            for (int y : new int[]{18, 30, 42, 54}) walls(t[0] - 5, y, t[1] - 5, t[0] + 5, y, t[1] + 5, TRIM);
+            for (int dx = -5; dx <= 5; dx += 10)
+                for (int dz = -5; dz <= 5; dz += 10)
+                    fill(t[0] + dx, 1, t[1] + dz, t[0] + dx, 56, t[1] + dz, FRAME);
             int top = pyramid(t[0], t[1], 6, 6, 57, ROOF, 2);
             spire(t[0], top, t[1]);
         }
 
         // центральная башня
-        walls(-10, 1, f + 17, 10, 72, f + 37, BRICK);
+        wallsPal(-10, 1, f + 17, 10, 72, f + 37);
+        for (int y : new int[]{44, 50, 71}) walls(-10, y, f + 17, 10, y, f + 37, TRIM);
+        for (int dx = -10; dx <= 10; dx += 20)
+            for (int dz = 17; dz <= 37; dz += 20)
+                fill(dx, 1, f + dz, dx, 72, f + dz, FRAME);
         int ktop = pyramid(0, f + 27, 11, 11, 73, ROOF, 2);
         spire(0, ktop, f + 27);
 
@@ -310,11 +364,9 @@ public class SceneBuilder {
         fill(-6, 12, f, 5, 13, f, TRIM);
         fill(-4, 1, f, 3, 11, f, Blocks.DARK_OAK_PLANKS.defaultBlockState());
         fill(0, 1, f, 0, 11, f, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState());
-        rel(-7, 3, f - 1, Blocks.LANTERN.defaultBlockState());
-        rel(6, 3, f - 1, Blocks.LANTERN.defaultBlockState());
+        rel(-7, 2, f - 1, Blocks.LANTERN.defaultBlockState());
+        rel(6, 2, f - 1, Blocks.LANTERN.defaultBlockState());
         rel(-7, 1, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
-        rel(-7, 2, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
         rel(6, 1, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
-        rel(6, 2, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
     }
 }
