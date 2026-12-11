@@ -167,7 +167,7 @@ public class ClientScene {
                 char c = subMsg.charAt(revealed - 1);
                 if (c != ' ') {
                     float pitch = subPitch + (mc.level != null ? (mc.level.random.nextFloat() - 0.5f) * 0.1f : 0f);
-                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT, pitch, 0.5f));
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT.value(), pitch, 0.5f));
                 }
                 if (revealed >= subMsg.length()) hold = 80;
             }
