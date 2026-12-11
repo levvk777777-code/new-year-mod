@@ -1,13 +1,10 @@
 package com.newyear;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -19,26 +16,29 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Серверная часть катсцены: отдельное измерение, сборка, телепорт, диалоги, финал. */
+/** Серверная часть катсцены. Всё происходит в мире мода (пустое измерение), в обычный мир игроки не возвращаются. */
 @EventBusSubscriber(modid = NewYear.MODID)
 public class Scene {
     public static final ResourceKey<Level> DIM =
             ResourceKey.create(Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "scene"));
+    public static final ResourceKey<DimensionType> SCENE_TYPE =
+            ResourceKey.create(Registries.DIMENSION_TYPE, ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "scene"));
+    public static final BlockPos LOBBY = new BlockPos(3000, 100, 3000);
 
     private static Scene active;
 
     private enum Phase { PREP, FADEIN, WALK, KNOCK, FADEOUT, TITLE }
-
-    private record Saved(ServerLevel level, double x, double y, double z, float yRot, float xRot) {}
 
     private static final int[] LINE_Z = {18, 40, 62, 84};
     private static final String[] LINES = {
@@ -51,14 +51,58 @@ public class Scene {
     private final MinecraftServer server;
     private final ServerLevel level;
     private final List<UUID> ids = new ArrayList<>();
-    private final Map<UUID, Saved> saved = new HashMap<>();
     private final int oy = 64;
     private final SceneBuilder builder;
     private final int prevTick;
-    private final boolean[] opened = new boolean[PathMath.COURT_Z - PathMath.WALL_Z];
     private Phase phase = Phase.PREP;
     private int timer = 0;
     private int lineIdx = 0;
+
+    private UUID envId;
+    private int envSlot;
+    private ItemStack envPrev = ItemStack.EMPTY;
+    private int envTick = -1;
+
+    // ---------- уровень сцены и лобби ----------
+
+    /** Мир мода: если выбран тип мира New Year, это обычное измерение мира, иначе отдельное измерение мода. */
+    public static ServerLevel sceneLevel(MinecraftServer s) {
+        ServerLevel ow = s.overworld();
+        if (ow.dimensionTypeRegistration().is(SCENE_TYPE)) return ow;
+        return s.getLevel(DIM);
+    }
+
+    public static boolean isSceneLevel(Level l) {
+        return l.dimension() == DIM || l.dimensionTypeRegistration().is(SCENE_TYPE);
+    }
+
+    public static boolean nearScene(ServerPlayer p, ServerLevel sl) {
+        if (p.level() != sl) return false;
+        boolean onStage = Math.abs(p.getX()) <= 70 && p.getZ() >= -40 && p.getZ() <= 230 && p.getY() >= 50;
+        boolean inLobby = Math.abs(p.getX() - LOBBY.getX()) < 30 && Math.abs(p.getZ() - LOBBY.getZ()) < 30;
+        return onStage || inLobby;
+    }
+
+    public static void toLobby(ServerPlayer p, ServerLevel sl) {
+        buildLobby(sl);
+        if (sl == sl.getServer().overworld()) sl.setDefaultSpawnPos(LOBBY, 0.0F);
+        p.teleportTo(sl, LOBBY.getX() + 0.5, LOBBY.getY(), LOBBY.getZ() + 0.5, 0.0F, 0.0F);
+        p.setInvulnerable(true);
+    }
+
+    private static void buildLobby(ServerLevel sl) {
+        if (!sl.getBlockState(LOBBY.below()).isAir()) return;
+        for (int dx = -4; dx <= 4; dx++)
+            for (int dz = -4; dz <= 4; dz++)
+                sl.setBlock(LOBBY.offset(dx, -1, dz), Blocks.BLACKSTONE.defaultBlockState(), 2);
+        for (int dx = -5; dx <= 5; dx++)
+            for (int dz = -5; dz <= 5; dz++)
+                if (Math.max(Math.abs(dx), Math.abs(dz)) == 5)
+                    for (int dy = 0; dy <= 4; dy++)
+                        sl.setBlock(LOBBY.offset(dx, dy, dz), Blocks.BARRIER.defaultBlockState(), 2);
+    }
+
+    // ---------- запуск ----------
 
     private Scene(MinecraftServer server, ServerLevel level, List<ServerPlayer> players) {
         this.server = server;
@@ -69,7 +113,6 @@ public class Scene {
         level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(0, server);
         for (ServerPlayer p : players) {
             ids.add(p.getUUID());
-            saved.put(p.getUUID(), new Saved(p.serverLevel(), p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()));
             p.setInvulnerable(true);
         }
         sendAll(ScenePacket.of(ScenePacket.BLACK));
@@ -82,9 +125,9 @@ public class Scene {
             return;
         }
         MinecraftServer server = p.server;
-        ServerLevel lvl = server.getLevel(DIM);
+        ServerLevel lvl = sceneLevel(server);
         if (lvl == null) {
-            p.sendSystemMessage(Component.literal("Измерение New Year не найдено. Перезапусти мир."));
+            p.sendSystemMessage(Component.literal("Мир New Year не найден. Перезапусти мир."));
             return;
         }
         List<ServerPlayer> list = new ArrayList<>();
@@ -136,6 +179,7 @@ public class Scene {
                 }
             }
         }
+        tickEnvelope();
         timer++;
         switch (phase) {
             case PREP -> tickPrep(ps);
@@ -152,7 +196,6 @@ public class Scene {
             }
             case WALK -> tickWalk(ps);
             case KNOCK -> {
-                BlockPos door = new BlockPos(0, oy + 3, PathMath.DOOR_Z);
                 if (timer == 50 || timer == 68 || timer == 86) {
                     level.playSound(null, 0.5, oy + 3, PathMath.DOOR_Z, SoundType.WOOD.getHitSound(), SoundSource.MASTER, 4.0F, 0.9F);
                     level.playSound(null, 0.5, oy + 3, PathMath.DOOR_Z, SoundEvents.NOTE_BLOCK_BASEDRUM.value(), SoundSource.MASTER, 3.0F, 0.6F);
@@ -205,15 +248,8 @@ public class Scene {
         for (ServerPlayer p : ps) lead = Math.max(lead, p.getZ());
         if (lineIdx < LINE_Z.length && lead >= LINE_Z[lineIdx]) {
             say(ps, lineIdx);
+            if (lineIdx == 3) startEnvelope(ps);
             lineIdx++;
-        }
-        // стена веток раздвигается мягко, по слою, прямо перед первым игроком
-        for (int i = 0; i < opened.length; i++) {
-            int rz = PathMath.WALL_Z + i;
-            if (!opened[i] && lead >= rz - 3.5) {
-                opened[i] = true;
-                openSlice(rz);
-            }
         }
         if (lead >= PathMath.DOOR_Z - 5) {
             sendAll(ScenePacket.of(ScenePacket.WALK_OFF));
@@ -222,14 +258,35 @@ public class Scene {
         }
     }
 
-    private void openSlice(int rz) {
-        for (int rx = -1; rx <= 1; rx++)
-            for (int ry = 1; ry <= 3; ry++)
-                level.setBlock(new BlockPos(rx, oy + ry, rz), Blocks.AIR.defaultBlockState(), 2);
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.SPRUCE_LEAVES.defaultBlockState()),
-                0.5, oy + 2.0, rz + 0.5, 6, 1.5, 0.8, 0.3, 0.01);
-        level.playSound(null, new BlockPos(0, oy + 2, rz), SoundType.GRASS.getStepSound(),
-                SoundSource.AMBIENT, 0.5F, 0.55F);
+    // ---------- конверт и письмо ----------
+
+    private void startEnvelope(List<ServerPlayer> ps) {
+        ServerPlayer sp = ps.get(ps.size() >= 2 ? 1 : 0);
+        envId = sp.getUUID();
+        envSlot = sp.getInventory().selected;
+        envPrev = sp.getInventory().getItem(envSlot).copy();
+        sp.getInventory().setItem(envSlot, new ItemStack(ModItems.ENVELOPE.get()));
+        envTick = 0;
+    }
+
+    private void tickEnvelope() {
+        if (envTick < 0) return;
+        ServerPlayer sp = server.getPlayerList().getPlayer(envId);
+        if (sp == null) {
+            envTick = -1;
+            return;
+        }
+        envTick++;
+        if (envTick == 70) {
+            sp.getInventory().setItem(envSlot, new ItemStack(ModItems.PAPER.get()));
+            sendAll(ScenePacket.of(ScenePacket.LETTER));
+        }
+        if (envTick >= 500) endEnvelope(sp);
+    }
+
+    private void endEnvelope(ServerPlayer sp) {
+        sp.getInventory().setItem(envSlot, envPrev);
+        envTick = -1;
     }
 
     private void say(List<ServerPlayer> ps, int idx) {
@@ -255,10 +312,12 @@ public class Scene {
     private void finish() {
         level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(prevTick, server);
         builder.release();
+        if (envTick >= 0) {
+            ServerPlayer sp = server.getPlayerList().getPlayer(envId);
+            if (sp != null) endEnvelope(sp);
+        }
         for (ServerPlayer p : players()) {
-            Saved s = saved.get(p.getUUID());
             p.setInvulnerable(false);
-            if (s != null) p.teleportTo(s.level(), s.x(), s.y(), s.z(), s.yRot(), s.xRot());
             PacketDistributor.sendToPlayer(p, ScenePacket.of(ScenePacket.RESET));
         }
         active = null;

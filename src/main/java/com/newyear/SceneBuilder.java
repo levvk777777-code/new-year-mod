@@ -30,6 +30,7 @@ public class SceneBuilder {
     private static final BlockState LIGHT = Blocks.LIGHT.defaultBlockState();
     private static final BlockState PANE = Blocks.GLASS_PANE.defaultBlockState()
             .setValue(BlockStateProperties.EAST, true).setValue(BlockStateProperties.WEST, true);
+    private static final BlockState BUSH = Blocks.SWEET_BERRY_BUSH.defaultBlockState();
     private static final BlockState PACKED = Blocks.PACKED_ICE.defaultBlockState();
     private static final BlockState BLUE = Blocks.BLUE_ICE.defaultBlockState();
 
@@ -45,6 +46,8 @@ public class SceneBuilder {
     private final int cxMin, cxMax, czMin, czMax;
     private int cx, cz;
     private boolean finished;
+    private int phase = 0;
+    private final boolean needClear;
     public final int total;
     public int done;
 
@@ -59,11 +62,19 @@ public class SceneBuilder {
         czMax = (oz + Z_MAX) >> 4;
         cx = cxMin;
         cz = czMin;
-        total = (cxMax - cxMin + 1) * (czMax - czMin + 1);
+        needClear = !level.getBlockState(new BlockPos(ox + X_MIN, oy - 2, oz + Z_MIN)).isAir();
+        total = (cxMax - cxMin + 1) * (czMax - czMin + 1) * (needClear ? 2 : 1);
     }
 
     public boolean step() {
+        if (phase == 0 && !needClear) phase = 1;
         if (cz > czMax) {
+            if (phase == 0) {
+                phase = 1;
+                cx = cxMin;
+                cz = czMin;
+                return false;
+            }
             if (!finished) {
                 buildStructures();
                 finished = true;
@@ -71,7 +82,8 @@ public class SceneBuilder {
             return true;
         }
         level.setChunkForced(cx, cz, true);
-        buildChunk(cx, cz);
+        if (phase == 0) clearChunk(cx, cz);
+        else buildChunk(cx, cz);
         done++;
         cx++;
         if (cx > cxMax) {
@@ -79,6 +91,17 @@ public class SceneBuilder {
             cz++;
         }
         return false;
+    }
+
+    /** Стирает остатки прошлой постройки, чтобы ничего не висело в воздухе (например, фонари без опоры). */
+    private void clearChunk(int ccx, int ccz) {
+        int x0 = Math.max(ccx * 16, ox + X_MIN), x1 = Math.min(ccx * 16 + 15, ox + X_MAX);
+        int z0 = Math.max(ccz * 16, oz + Z_MIN), z1 = Math.min(ccz * 16 + 15, oz + Z_MAX);
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                for (int y = 1; y <= 110; y++)
+                    level.setBlock(new BlockPos(x, oy + y, z), air, 2);
     }
 
     public void release() {
@@ -197,7 +220,7 @@ public class SceneBuilder {
                     if (ry >= 13 && Math.abs(rx) > 4) continue;
                     boolean gap = Math.abs(rx) <= 1 && ry <= 3;
                     if (!gap && r.nextInt(14) == 0) continue;
-                    rel(rx, ry, rz, LEAF);
+                    rel(rx, ry, rz, gap ? BUSH : LEAF);
                 }
     }
 
@@ -231,28 +254,37 @@ public class SceneBuilder {
         }
     }
 
-    /** Ледяная статуя в виде командного блока: куб с рамкой и светящейся стрелкой на лицевой грани. */
-    private void statue(int x, int z) {
-        int h = 4;
-        for (int dx = -h; dx <= h; dx++)
-            for (int dy = 0; dy <= 8; dy++)
-                for (int dz = -h; dz <= h; dz++) {
-                    int ext = (Math.abs(dx) == h ? 1 : 0) + ((dy == 0 || dy == 8) ? 1 : 0) + (Math.abs(dz) == h ? 1 : 0);
-                    rel(x + dx, 1 + dy, z + dz, ext >= 2 ? PACKED : BLUE);
+    private static BlockState ice(char c) {
+        switch (c) {
+            case '0': return BLUE;
+            case '1': return PACKED;
+            case '2': return Blocks.ICE.defaultBlockState();
+            case '3': return SNOW_BLOCK;
+            case '4': return Blocks.CALCITE.defaultBlockState();
+            default: return Blocks.SEA_LANTERN.defaultBlockState();
+        }
+    }
+
+    /** Ледяная статуя: настоящий командный блок 16x16x16, один пиксель текстуры равен одному блоку. */
+    private void commandBlockStatue(int cx, int cz) {
+        int x0 = cx - 8, z0 = cz - 8;
+        for (int lx = 0; lx < 16; lx++)
+            for (int ly = 0; ly < 16; ly++)
+                for (int lz = 0; lz < 16; lz++) {
+                    BlockState st;
+                    if (lz == 0) st = ice(CommandBlockArt.FRONT[15 - ly].charAt(15 - lx));
+                    else if (lz == 15) st = ice(CommandBlockArt.BACK[15 - ly].charAt(lx));
+                    else if (lx == 15) st = ice(CommandBlockArt.SIDE[15 - ly].charAt(15 - lz));
+                    else if (lx == 0) st = ice(CommandBlockArt.SIDE[15 - ly].charAt(lz));
+                    else if (ly == 15) st = ice(CommandBlockArt.SIDE[lz].charAt(lx));
+                    else st = PACKED;
+                    rel(x0 + lx, 1 + ly, z0 + lz, st);
                 }
-        BlockState glow = Blocks.SEA_LANTERN.defaultBlockState();
-        int fz = z - h;
-        rel(x, 8, fz, glow);
-        for (int dx = -1; dx <= 1; dx++) rel(x + dx, 7, fz, glow);
-        for (int dx = -2; dx <= 2; dx++) rel(x + dx, 6, fz, glow);
-        for (int dx = -3; dx <= 3; dx++) rel(x + dx, 5, fz, glow);
-        for (int dy = 2; dy <= 4; dy++)
-            for (int dx = -1; dx <= 1; dx++) rel(x + dx, dy, fz, glow);
     }
 
     private void statues() {
-        int[][] pos = {{-12, 134}, {12, 134}, {-12, 147}, {12, 147}, {-26, 138}, {26, 138}, {-26, 152}, {26, 152}};
-        for (int[] p : pos) statue(p[0], p[1]);
+        int[][] pos = {{-16, 140}, {16, 140}, {-34, 146}, {34, 146}};
+        for (int[] p : pos) commandBlockStatue(p[0], p[1]);
     }
 
     private BlockState pick(int y) {
