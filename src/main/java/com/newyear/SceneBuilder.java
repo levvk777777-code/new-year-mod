@@ -11,9 +11,9 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-/** Строит заснеженный лес, тропинку и замок кусками (по одному чанку за шаг). */
+/** Строит тёмный заснеженный лес, тропинку и серый замок со статуями. Координаты rel: x от центра, y от земли, z вдоль тропы. */
 public class SceneBuilder {
-    public static final int X_MIN = -45, X_MAX = 45, Z_MIN = -12, Z_MAX = 215;
+    public static final int X_MIN = -55, X_MAX = 55, Z_MIN = -30, Z_MAX = 215;
 
     private static final BlockState LOG = Blocks.SPRUCE_LOG.defaultBlockState();
     private static final BlockState LOG_X = LOG.setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
@@ -22,9 +22,15 @@ public class SceneBuilder {
     private static final BlockState SNOW_BLOCK = Blocks.SNOW_BLOCK.defaultBlockState();
     private static final BlockState GRASS = Blocks.GRASS_BLOCK.defaultBlockState().setValue(BlockStateProperties.SNOWY, true);
     private static final BlockState BRICK = Blocks.STONE_BRICKS.defaultBlockState();
-    private static final BlockState ROOF = Blocks.RED_NETHER_BRICKS.defaultBlockState();
-    private static final BlockState GLOW = Blocks.OCHRE_FROGLIGHT.defaultBlockState();
-    private static final BlockState FRAME = Blocks.DARK_OAK_PLANKS.defaultBlockState();
+    private static final BlockState ROOF = Blocks.DEEPSLATE_TILES.defaultBlockState();
+    private static final BlockState FRAME = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+    private static final BlockState TRIM = Blocks.POLISHED_ANDESITE.defaultBlockState();
+    private static final BlockState PLANK = Blocks.OAK_PLANKS.defaultBlockState();
+    private static final BlockState LIGHT = Blocks.LIGHT.defaultBlockState();
+    private static final BlockState PANE = Blocks.GLASS_PANE.defaultBlockState()
+            .setValue(BlockStateProperties.EAST, true).setValue(BlockStateProperties.WEST, true);
+    private static final BlockState PACKED = Blocks.PACKED_ICE.defaultBlockState();
+    private static final BlockState BLUE = Blocks.BLUE_ICE.defaultBlockState();
 
     private final ServerLevel level;
     private final int ox, oy, oz;
@@ -48,7 +54,6 @@ public class SceneBuilder {
         total = (cxMax - cxMin + 1) * (czMax - czMin + 1);
     }
 
-    /** @return true когда всё построено */
     public boolean step() {
         if (cz > czMax) {
             if (!finished) {
@@ -57,6 +62,7 @@ public class SceneBuilder {
             }
             return true;
         }
+        level.setChunkForced(cx, cz, true);
         buildChunk(cx, cz);
         done++;
         cx++;
@@ -65,6 +71,12 @@ public class SceneBuilder {
             cz++;
         }
         return false;
+    }
+
+    public void release() {
+        for (int x = cxMin; x <= cxMax; x++)
+            for (int z = czMin; z <= czMax; z++)
+                level.setChunkForced(x, z, false);
     }
 
     private void rel(int rx, int ry, int rz, BlockState s) {
@@ -106,16 +118,23 @@ public class SceneBuilder {
         }
     }
 
+    private void bush(int x, int z) {
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int y = 1; y <= 2; y++)
+                    if (Math.abs(dx) + Math.abs(dz) < 3) leaf(x + dx, oy + y, z + dz);
+    }
+
     private void buildChunk(int ccx, int ccz) {
         int x0 = Math.max(ccx * 16, ox + X_MIN), x1 = Math.min(ccx * 16 + 15, ox + X_MAX);
         int z0 = Math.max(ccz * 16, oz + Z_MIN), z1 = Math.min(ccz * 16 + 15, oz + Z_MAX);
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 int rx = x - ox, rz = z - oz;
-                boolean forestZone = rz < 127;
+                boolean forestZone = rz < PathMath.COURT_Z;
                 int px = PathMath.centerXi(rz);
                 boolean onPath = forestZone && Math.abs(rx - px) <= PathMath.HALF;
-                boolean court = !forestZone && Math.abs(rx) <= 28;
+                boolean court = !forestZone && Math.abs(rx) <= 44;
                 Random r = new Random(x * 341873128712L + z * 132897987541L);
                 rel(rx, -2, rz, DIRT);
                 rel(rx, -1, rz, DIRT);
@@ -126,9 +145,11 @@ public class SceneBuilder {
                     rel(rx, 1, rz, Blocks.SNOW.defaultBlockState().setValue(BlockStateProperties.LAYERS, 1 + r.nextInt(3)));
                 }
                 boolean nearPath = forestZone && Math.abs(rx - px) <= 3;
-                boolean treeZone = forestZone ? rz <= 121 : !court;
-                if (treeZone && !nearPath && r.nextDouble() < 0.06) {
-                    tree(x, z, 7 + r.nextInt(7));
+                boolean treeZone = forestZone ? (rz <= 121 || Math.abs(rx) > 9) : !court;
+                if (treeZone && !nearPath) {
+                    double d = r.nextDouble();
+                    if (d < 0.085) tree(x, z, 16 + r.nextInt(11));
+                    else if (d < 0.115) bush(x, z);
                 }
             }
         }
@@ -138,6 +159,7 @@ public class SceneBuilder {
         branches();
         wall();
         lamps();
+        statues();
         castle();
     }
 
@@ -147,8 +169,7 @@ public class SceneBuilder {
         while (z <= 112) {
             int side = r.nextBoolean() ? 1 : -1;
             int px = PathMath.centerXi(z);
-            int tx = px + side * 4;
-            tree(ox + tx, oz + z, 9);
+            tree(ox + px + side * 4, oz + z, 20);
             rel(px + side * 3, 3, z, LOG_X);
             rel(px + side * 2, 3, z, LOG_X);
             rel(px + side * 2, 4, z, LEAF);
@@ -161,25 +182,57 @@ public class SceneBuilder {
 
     private void wall() {
         Random r = new Random(5);
-        for (int rz = PathMath.WALL_Z; rz <= PathMath.WALL_Z + 2; rz++)
+        for (int rz = PathMath.WALL_Z; rz < PathMath.COURT_Z; rz++)
             for (int rx = -8; rx <= 8; rx++)
-                for (int ry = 1; ry <= 8; ry++) {
-                    if (ry >= 7 && Math.abs(rx) > 5) continue;
+                for (int ry = 1; ry <= 14; ry++) {
+                    if (ry >= 11 && Math.abs(rx) > 6) continue;
+                    if (ry >= 13 && Math.abs(rx) > 4) continue;
                     boolean gap = Math.abs(rx) <= 2 && ry <= 4;
-                    if (!gap && r.nextInt(12) == 0) continue;
+                    if (!gap && r.nextInt(14) == 0) continue;
                     rel(rx, ry, rz, LEAF);
                 }
     }
 
     private void lamps() {
-        for (int z = 135; z <= 165; z += 10) {
-            for (int sx = -4; sx <= 4; sx += 8) {
-                rel(sx, 1, z, Blocks.SPRUCE_FENCE.defaultBlockState());
-                rel(sx, 2, z, Blocks.SPRUCE_FENCE.defaultBlockState());
-                rel(sx, 3, z, Blocks.LANTERN.defaultBlockState());
+        BlockState fence = Blocks.SPRUCE_FENCE.defaultBlockState();
+        BlockState lantern = Blocks.LANTERN.defaultBlockState();
+        int i = 0;
+        for (int z = 6; z <= 118; z += 12) {
+            int side = (i++ % 2 == 0) ? 3 : -3;
+            int px = PathMath.centerXi(z);
+            rel(px + side, 1, z, fence);
+            rel(px + side, 2, z, fence);
+            rel(px + side, 3, z, lantern);
+        }
+        for (int z = 133; z <= 151; z += 6) {
+            for (int sx = -5; sx <= 5; sx += 10) {
+                rel(sx, 1, z, fence);
+                rel(sx, 2, z, fence);
+                rel(sx, 3, z, fence);
+                rel(sx, 4, z, lantern);
             }
         }
-        fill(-1, 1, 160, 0, 1, 174, Blocks.RED_CARPET.defaultBlockState());
+    }
+
+    private void statue(int x, int z) {
+        fill(x - 2, 1, z - 2, x + 2, 2, z + 2, BRICK);
+        fill(x - 1, 3, z, x - 1, 7, z, PACKED);
+        fill(x + 1, 3, z, x + 1, 7, z, PACKED);
+        fill(x - 1, 8, z - 1, x + 1, 13, z + 1, BLUE);
+        fill(x - 2, 12, z, x + 2, 13, z, PACKED);
+        fill(x - 2, 8, z, x - 2, 11, z, PACKED);
+        fill(x + 2, 8, z, x + 2, 11, z, PACKED);
+        fill(x - 1, 14, z - 1, x + 1, 16, z + 1, PACKED);
+        fill(x - 1, 17, z - 1, x + 1, 17, z + 1, BLUE);
+        rel(x, 18, z, BLUE);
+        rel(x, 19, z, BLUE);
+        fill(x + 3, 3, z, x + 3, 19, z, BLUE);
+        rel(x + 3, 20, z, Blocks.SEA_LANTERN.defaultBlockState());
+    }
+
+    private void statues() {
+        int[][] pos = {{-9, 134}, {9, 134}, {-9, 146}, {9, 146}, {-20, 140}, {20, 140}, {-15, 153}, {15, 153}};
+        for (int[] p : pos) statue(p[0], p[1]);
     }
 
     private int pyramid(int cx, int cz, int hx, int hz, int y, BlockState s, int per) {
@@ -195,62 +248,73 @@ public class SceneBuilder {
     }
 
     private void spire(int cx, int y, int cz) {
-        rel(cx, y, cz, Blocks.GOLD_BLOCK.defaultBlockState());
-        for (int i = 1; i <= 3; i++) rel(cx, y + i, cz, Blocks.END_ROD.defaultBlockState());
+        rel(cx, y, cz, TRIM);
+        for (int i = 1; i <= 4; i++) rel(cx, y + i, cz, Blocks.END_ROD.defaultBlockState());
     }
 
-    private void windowFrame(int x, int y, int z) {
-        fill(x - 1, y - 1, z, x + 2, y + 3, z, FRAME);
-    }
-
-    private void windowGlow(int x, int y, int z) {
-        fill(x, y, z, x + 1, y + 2, z, GLOW);
+    /** Окно 3x6 со стеклянными панелями, переплётом и тёплым светом изнутри. */
+    private void window(int x, int y, int z) {
+        fill(x - 1, y - 1, z, x + 3, y + 6, z, FRAME);
+        for (int dx = 0; dx <= 2; dx++) {
+            for (int dy = 0; dy <= 5; dy++) {
+                boolean bar = dx == 1 || dy == 3;
+                if (!bar) {
+                    rel(x + dx, y + dy, z, PANE);
+                    rel(x + dx, y + dy, z + 1, LIGHT);
+                }
+            }
+        }
+        fill(x, y, z + 2, x + 2, y + 5, z + 2, PLANK);
     }
 
     private void castle() {
+        int f = PathMath.DOOR_Z;
+
         // главный зал
-        walls(-16, 1, 175, 16, 16, 196, BRICK);
-        pyramid(0, 185, 17, 11, 17, ROOF, 1);
+        walls(-30, 1, f, 30, 30, f + 42, BRICK);
+        pyramid(0, f + 21, 31, 22, 31, ROOF, 1);
+        fill(-30, 15, f, 30, 16, f, TRIM);
+        fill(-30, 1, f, 30, 2, f, FRAME);
 
         // угловые башни
-        int[][] towers = {{-16, 175}, {16, 175}, {-16, 196}, {16, 196}};
+        int[][] towers = {{-30, f}, {30, f}, {-30, f + 42}, {30, f + 42}};
         for (int[] t : towers) {
-            walls(t[0] - 3, 1, t[1] - 3, t[0] + 3, 28, t[1] + 3, BRICK);
-            int top = pyramid(t[0], t[1], 4, 4, 29, ROOF, 2);
+            walls(t[0] - 5, 1, t[1] - 5, t[0] + 5, 56, t[1] + 5, BRICK);
+            fill(t[0] - 5, 1, t[1] - 5, t[0] + 5, 2, t[1] - 5, FRAME);
+            int top = pyramid(t[0], t[1], 6, 6, 57, ROOF, 2);
             spire(t[0], top, t[1]);
         }
 
         // центральная башня
-        walls(-5, 1, 185, 5, 34, 195, BRICK);
-        int ktop = pyramid(0, 190, 6, 6, 35, ROOF, 2);
-        spire(0, ktop, 190);
+        walls(-10, 1, f + 17, 10, 72, f + 37, BRICK);
+        int ktop = pyramid(0, f + 27, 11, 11, 73, ROOF, 2);
+        spire(0, ktop, f + 27);
 
-        // окна: сначала рамы, потом свет
-        int[] hallX = {-13, -9, 8, 12};
-        int[] hallY = {7, 12};
-        for (int x : hallX) for (int y : hallY) windowFrame(x, y, 175);
-        for (int[] t : towers) {
-            int z = t[1] == 175 ? 172 : 193;
-            int[] ys = t[1] == 175 ? new int[]{9, 16, 23} : new int[]{23};
-            for (int y : ys) windowFrame(t[0] - 1, y, z);
+        // окна
+        int[] leftX = {-22, -16, -10};
+        int[] rightX = {9, 15, 21};
+        for (int y : new int[]{8, 18}) {
+            for (int x : leftX) window(x, y, f);
+            for (int x : rightX) window(x, y, f);
         }
-        windowFrame(-3, 30, 185);
-        windowFrame(1, 30, 185);
-
-        for (int x : hallX) for (int y : hallY) windowGlow(x, y, 175);
-        for (int[] t : towers) {
-            int z = t[1] == 175 ? 172 : 193;
-            int[] ys = t[1] == 175 ? new int[]{9, 16, 23} : new int[]{23};
-            for (int y : ys) windowGlow(t[0] - 1, y, z);
+        for (int[] t : new int[][]{{-30, f}, {30, f}}) {
+            for (int y : new int[]{10, 22, 34, 46}) window(t[0] - 1, y, t[1] - 5);
         }
-        windowGlow(-3, 30, 185);
-        windowGlow(1, 30, 185);
+        for (int y : new int[]{56, 64}) {
+            for (int x : new int[]{-8, -2, 4}) window(x, y, f + 17);
+        }
 
-        // двери
-        fill(-2, 1, 175, 1, 6, 175, FRAME);
-        BlockState dlog = Blocks.DARK_OAK_LOG.defaultBlockState();
-        fill(-3, 1, 175, -3, 7, 175, dlog);
-        fill(2, 1, 175, 2, 7, 175, dlog);
-        fill(-3, 7, 175, 2, 7, 175, dlog);
+        // большая дверь
+        fill(-6, 1, f, -5, 13, f, TRIM);
+        fill(4, 1, f, 5, 13, f, TRIM);
+        fill(-6, 12, f, 5, 13, f, TRIM);
+        fill(-4, 1, f, 3, 11, f, Blocks.DARK_OAK_PLANKS.defaultBlockState());
+        fill(0, 1, f, 0, 11, f, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState());
+        rel(-7, 3, f - 1, Blocks.LANTERN.defaultBlockState());
+        rel(6, 3, f - 1, Blocks.LANTERN.defaultBlockState());
+        rel(-7, 1, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
+        rel(-7, 2, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
+        rel(6, 1, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
+        rel(6, 2, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
     }
 }
