@@ -3,6 +3,7 @@ package com.newyear;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -12,7 +13,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -23,15 +24,15 @@ import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 
-/** Клиентская часть катсцены: затемнение, камера кино, печатающиеся реплики со звуком, автоходьба. */
+/** Клиентская часть катсцены: затемнение, кинокамера, печатающиеся реплики со звуком, автоходьба. */
 @EventBusSubscriber(modid = NewYear.MODID, value = Dist.CLIENT)
 public class ClientScene {
     private static float alpha = 0f, target = 0f, speed = 0.02f;
     private static String title = "";
     private static int titleScale = 3;
 
-    // реплики (печатная машинка + звук как в Undertale)
     private static String subName = "", subMsg = "";
     private static int revealed = 0, typeTimer = 0, hold = 0;
     private static boolean subActive = false;
@@ -39,13 +40,10 @@ public class ClientScene {
 
     private static boolean sceneActive = false, walking = false, camOn = false;
     private static double lateral;
-    private static boolean pendingMenu = false;
+    private static CameraType prevCam = null;
 
-    // кинокамера
-    private static ArmorStand camEnt;
-    private static double camX, camY, camZ;
-    private static float camYaw;
-    private static boolean camInit;
+    /** Пока true, стартовое меню возвращается после закрытия паузы/других экранов. */
+    public static boolean menuLocked = false;
 
     public static String title() {
         return title;
@@ -56,6 +54,7 @@ public class ClientScene {
         switch (p.kind()) {
             case ScenePacket.BLACK -> {
                 sceneActive = true;
+                menuLocked = false;
                 alpha = 1f;
                 target = 1f;
                 if (!(mc.screen instanceof NewYearScreen)) mc.setScreen(new NewYearScreen());
@@ -65,8 +64,9 @@ public class ClientScene {
                 target = 0f;
                 speed = 0.007f;
                 if (mc.screen instanceof NewYearScreen) mc.setScreen(null);
+                if (prevCam == null) prevCam = mc.options.getCameraType();
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                 camOn = true;
-                camInit = false;
             }
             case ScenePacket.FADE_OUT -> {
                 target = 1f;
@@ -94,6 +94,7 @@ public class ClientScene {
             }
             case ScenePacket.RESET -> {
                 sceneActive = false;
+                menuLocked = false;
                 walking = false;
                 camOn = false;
                 title = "";
@@ -101,26 +102,24 @@ public class ClientScene {
                 alpha = 0f;
                 target = 0f;
                 speed = 0.02f;
-                stopCamera(mc);
+                if (prevCam != null) {
+                    mc.options.setCameraType(prevCam);
+                    prevCam = null;
+                }
+                mc.setScreen(null);
+            }
+            case ScenePacket.MENU -> {
+                menuLocked = true;
                 mc.setScreen(new NewYearScreen());
             }
-            case ScenePacket.MENU -> mc.setScreen(new NewYearScreen());
             default -> {
             }
         }
     }
 
-    private static void stopCamera(Minecraft mc) {
-        if (camEnt != null) {
-            camEnt.discard();
-            camEnt = null;
-        }
-        if (mc.player != null) mc.setCameraEntity(mc.player);
-    }
-
     @SubscribeEvent
     public static void onLogin(ClientPlayerNetworkEvent.LoggingIn e) {
-        pendingMenu = true;
+        menuLocked = true;
     }
 
     @SubscribeEvent
@@ -130,9 +129,10 @@ public class ClientScene {
         walking = false;
         sceneActive = false;
         camOn = false;
-        camEnt = null;
+        menuLocked = false;
         title = "";
         subActive = false;
+        prevCam = null;
     }
 
     @SubscribeEvent
@@ -140,8 +140,7 @@ public class ClientScene {
         Minecraft mc = Minecraft.getInstance();
         if (alpha < target) alpha = Math.min(target, alpha + speed);
         else if (alpha > target) alpha = Math.max(target, alpha - speed);
-        if (pendingMenu && mc.player != null && mc.level != null && mc.screen == null) {
-            pendingMenu = false;
+        if (menuLocked && !sceneActive && mc.player != null && mc.level != null && mc.screen == null) {
             mc.setScreen(new NewYearScreen());
         }
         tickSubtitle(mc);
@@ -154,7 +153,6 @@ public class ClientScene {
             pl.setYRot(cur + Mth.wrapDegrees(yaw - cur) * 0.15f);
             pl.setXRot(Mth.lerp(0.1f, pl.getXRot(), 6f));
         }
-        updateCamera(mc);
     }
 
     private static void tickSubtitle(Minecraft mc) {
@@ -177,25 +175,19 @@ public class ClientScene {
         }
     }
 
-    private static void updateCamera(Minecraft mc) {
+    /** Кинокамера: спереди-сбоку в лесу, потом сзади-сбоку, чтобы показать замок. Игрок остаётся настоящей камерой, поэтому его позиция уходит на сервер. */
+    @SubscribeEvent
+    public static void onCamera(ViewportEvent.ComputeCameraAngles e) {
+        Minecraft mc = Minecraft.getInstance();
         if (!camOn || mc.level == null || mc.player == null) return;
-        if (camEnt == null || camEnt.level() != mc.level || camEnt.isRemoved()) {
-            camEnt = new ArmorStand(mc.level, mc.player.getX(), mc.player.getY(), mc.player.getZ());
-            camEnt.setInvisible(true);
-            camEnt.setNoGravity(true);
-            camEnt.noPhysics = true;
-            camEnt.setId(-1234567);
-            mc.level.addEntity(camEnt);
-            camInit = false;
-        }
-        if (mc.getCameraEntity() != camEnt) mc.setCameraEntity(camEnt);
-
+        float pt = (float) e.getPartialTick();
         double sx = 0, sy = 0, sz = 0;
         int n = 0;
         for (AbstractClientPlayer pl : mc.level.players()) {
-            sx += pl.getX();
-            sy += pl.getY();
-            sz += pl.getZ();
+            Vec3 v = pl.getPosition(pt);
+            sx += v.x;
+            sy += v.y;
+            sz += v.z;
             n++;
         }
         if (n == 0) return;
@@ -205,35 +197,20 @@ public class ClientScene {
         double len = Math.sqrt(tang * tang + 1.0);
         double dirX = tang / len, dirZ = 1.0 / len;
         double perpX = dirZ, perpZ = -dirX;
-        // спереди-сбоку в лесу, потом плавно переходим назад-сбоку, чтобы видеть замок
         double t = Mth.clamp((cz - 108.0) / 10.0, 0.0, 1.0);
         double f = Mth.lerp(t, 4.2, -5.0);
-        double lat = 2.6;
+        double lat = -2.6;
         double wx = cx + dirX * f + perpX * lat;
         double wz = cz + dirZ * f + perpZ * lat;
-        double wy = cy + 1.5;
-        if (!camInit) {
-            camX = wx;
-            camY = wy;
-            camZ = wz;
-            camInit = true;
-        } else {
-            camX += (wx - camX) * 0.12;
-            camY += (wy - camY) * 0.12;
-            camZ += (wz - camZ) * 0.12;
-        }
-        camEnt.setPos(camX, camY - camEnt.getEyeHeight(), camZ);
+        double wy = cy + 1.6;
+        e.getCamera().setPosition(wx, wy, wz);
 
         double tx = cx + dirX * (f < 0 ? 2.0 : 0.0);
         double tz = cz + dirZ * (f < 0 ? 2.0 : 0.0);
-        double ddx = tx - camX, ddy = (cy + 1.0) - camY, ddz = tz - camZ;
+        double ddx = tx - wx, ddy = (cy + 1.0) - wy, ddz = tz - wz;
         double hd = Math.sqrt(ddx * ddx + ddz * ddz);
-        float yaw = (float) (Mth.atan2(-ddx, ddz) * (180.0 / Math.PI));
-        float pitch = (float) (-(Mth.atan2(ddy, hd) * (180.0 / Math.PI)));
-        camYaw = camInit ? camYaw + Mth.wrapDegrees(yaw - camYaw) : yaw;
-        camEnt.setYRot(camYaw);
-        camEnt.setXRot(pitch);
-        camEnt.setYHeadRot(camYaw);
+        e.setYaw((float) (Mth.atan2(-ddx, ddz) * (180.0 / Math.PI)));
+        e.setPitch((float) (-(Mth.atan2(ddy, hd) * (180.0 / Math.PI))));
     }
 
     @SubscribeEvent

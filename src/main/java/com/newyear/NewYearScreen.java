@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
@@ -57,6 +58,10 @@ public class NewYearScreen extends Screen {
             }).bounds(cx - 110, y + 52, 220, 20).build());
             all.add(open);
         }
+        all.add(addRenderableWidget(Button.builder(Component.literal("Закрыть меню"), b -> {
+            ClientScene.menuLocked = false;
+            Minecraft.getInstance().setScreen(null);
+        }).bounds(cx - 110, y + (isHost() ? 78 : 0), 220, 20).build()));
         all.add(addRenderableWidget(Button.builder(Component.literal("Выйти в главное меню"), b -> {
             Minecraft mc = Minecraft.getInstance();
             boolean sp = mc.isLocalServer();
@@ -64,7 +69,7 @@ public class NewYearScreen extends Screen {
             if (sp) mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
             else mc.disconnect();
             mc.setScreen(new TitleScreen());
-        }).bounds(cx - 110, y + (isHost() ? 86 : 0), 220, 20).build()));
+        }).bounds(cx - 110, y + (isHost() ? 104 : 26), 220, 20).build()));
         if (prep) setPrep();
     }
 
@@ -85,6 +90,19 @@ public class NewYearScreen extends Screen {
     @Override
     public boolean shouldCloseOnEsc() {
         return false;
+    }
+
+    /** Esc открывает обычное меню паузы (там можно открыть мир для сети); после него возвращается это меню. */
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (key == 256) {
+            if (!prep) {
+                ClientScene.menuLocked = true;
+                Minecraft.getInstance().setScreen(new PauseScreen(true));
+            }
+            return true;
+        }
+        return super.keyPressed(key, scanCode, modifiers);
     }
 
     @Override
@@ -116,7 +134,7 @@ public class NewYearScreen extends Screen {
         if (isHost()) {
             g.drawCenteredString(font, "Игроков онлайн: " + online() + " из 5", width / 2, height / 2 - 48, 0xFFFFFFFF);
             g.drawCenteredString(font, "Сначала откройте мир для сети, дождитесь друзей и нажмите «Играть с друзьями»",
-                    width / 2, height / 2 + 82, 0xFFAAAAAA);
+                    width / 2, height / 2 + 100, 0xFFAAAAAA);
         } else {
             g.drawCenteredString(font, "Ждём, пока хозяин мира начнёт историю...", width / 2, height / 2 - 30, 0xFFFFFFFF);
         }

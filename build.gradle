@@ -8,6 +8,7 @@ base { archivesName = 'newyear' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
     version = '21.1.172'
+    accessTransformers.from('src/main/resources/META-INF/accesstransformer.cfg')
     mods {
         newyear {
             sourceSet sourceSets.main
