@@ -79,7 +79,7 @@ public class Scene {
 
     public static boolean nearScene(ServerPlayer p, ServerLevel sl) {
         if (p.level() != sl) return false;
-        boolean onStage = Math.abs(p.getX()) <= 70 && p.getZ() >= -40 && p.getZ() <= 230 && p.getY() >= 50;
+        boolean onStage = Math.abs(p.getX()) <= 100 && p.getZ() >= -40 && p.getZ() <= 340 && p.getY() >= 50;
         boolean inLobby = Math.abs(p.getX() - LOBBY.getX()) < 30 && Math.abs(p.getZ() - LOBBY.getZ()) < 30;
         return onStage || inLobby;
     }

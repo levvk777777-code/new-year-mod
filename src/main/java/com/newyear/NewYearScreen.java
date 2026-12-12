@@ -96,10 +96,8 @@ public class NewYearScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         if (key == 256) {
-            if (!prep) {
-                ClientScene.menuLocked = true;
-                Minecraft.getInstance().setScreen(new PauseScreen(true));
-            }
+            ClientScene.menuLocked = !prep;
+            Minecraft.getInstance().setScreen(new PauseScreen(true));
             return true;
         }
         return super.keyPressed(key, scanCode, modifiers);

@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** Строит тёмный заснеженный лес, тропинку и серый замок со статуями. Координаты rel: x от центра, y от земли, z вдоль тропы. */
 public class SceneBuilder {
-    public static final int X_MIN = -55, X_MAX = 55, Z_MIN = -30, Z_MAX = 215;
+    public static final int X_MIN = -80, X_MAX = 80, Z_MIN = -30, Z_MAX = 325;
 
     private static final BlockState LOG = Blocks.SPRUCE_LOG.defaultBlockState();
     private static final BlockState LOG_X = LOG.setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
@@ -165,7 +165,7 @@ public class SceneBuilder {
                 boolean forestZone = rz < PathMath.COURT_Z;
                 int px = PathMath.centerXi(rz);
                 boolean onPath = forestZone && Math.abs(rx - px) <= PathMath.HALF;
-                boolean court = !forestZone && Math.abs(rx) <= 44;
+                boolean court = !forestZone && Math.abs(rx) <= 52;
                 Random r = new Random(x * 341873128712L + z * 132897987541L);
                 rel(rx, -2, rz, DIRT);
                 rel(rx, -1, rz, DIRT);

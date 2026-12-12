@@ -62,6 +62,9 @@ public class ClientScene {
     private static final double[] camTarget = new double[6], camCur = new double[6];
     private static float camLerp = 0.1f;
     private static String task = "";
+    private static int slip = 0, boost = 0, lastSide = 0, clock = 0;
+    private static boolean prevL, prevR;
+    private static final java.util.ArrayDeque<Integer> presses = new java.util.ArrayDeque<>();
     private static int flash = 0, flashMax = 1, flicker = 0, backstep = 0, ropeLock = 0, tumble = 0;
 
     /** Пока true, стартовое меню возвращается после закрытия паузы/других экранов. */
@@ -155,6 +158,7 @@ public class ClientScene {
             case ScenePacket.GAME -> mc.setScreen(MiniGames.make(p.a()));
             case ScenePacket.BACKSTEP -> backstep = p.a();
             case ScenePacket.FLICKER -> flicker = p.a();
+            case ScenePacket.SLIP -> slip = 30;
             case ScenePacket.RESET -> {
                 sceneActive = false;
                 cutscene = false;
@@ -234,6 +238,8 @@ public class ClientScene {
         if (backstep > 0) backstep--;
         if (ropeLock > 0) ropeLock--;
         if (tumble > 0) tumble--;
+        if (slip > 0) slip--;
+        clock++;
         if (lookT != null && mc.player != null) {
             LocalPlayer pl = mc.player;
             double dx = lookT[0] - pl.getX(), dy = lookT[1] - pl.getEyeY(), dz = lookT[2] - pl.getZ();
@@ -313,6 +319,12 @@ public class ClientScene {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         LocalPlayer pl = mc.player;
+        if (slip > 0) {
+            e.getInput().forwardImpulse = 0f;
+            e.getInput().leftImpulse = 0f;
+            e.getInput().jumping = false;
+            return;
+        }
         if (backstep > 0) {
             e.getInput().forwardImpulse = -0.5f;
             e.getInput().leftImpulse = 0f;
@@ -328,30 +340,46 @@ public class ClientScene {
         double dx = tx - pl.getX();
         double yawT = Math.toDegrees(Mth.atan2(-dx, 5.0));
         double d = Math.toRadians(Mth.wrapDegrees((float) (yawT - pl.getYRot())));
-        float v = sq ? 0.5f : 0.65f;
+        float v = sq ? 0.25f : 0.4f;
         e.getInput().forwardImpulse = (float) (v * Math.cos(d));
         e.getInput().leftImpulse = (float) (-v * Math.sin(d));
         e.getInput().up = true;
         e.getInput().jumping = false;
     }
 
-    /** Верёвка: W вверх, S вниз, A/D — падение кубарем (урон отключён). */
+    /** Верёвка: W вверх, S вниз, либо A и D по очереди. Слишком быстро жать A/D нельзя: упадёшь кубарем (урона нет). */
     private static void ropeInput(MovementInputUpdateEvent e, LocalPlayer pl) {
-        if (ropeLock > 0 || !pl.onClimbable()) return;
         var in = e.getInput();
-        if (in.left || in.right) {
-            double yaw = Math.toRadians(pl.getYRot());
-            double sx = Math.cos(yaw) * (in.left ? 1 : -1), sz = Math.sin(yaw) * (in.left ? 1 : -1);
-            pl.setPos(pl.getX() + sx * 0.9, pl.getY(), pl.getZ() + sz * 0.9);
-            pl.setDeltaMovement(sx * 0.3, -0.4, sz * 0.3);
-            tumble = 30;
-            ropeLock = 40;
-            return;
+        boolean pressL = in.left && !prevL, pressR = in.right && !prevR;
+        prevL = in.left;
+        prevR = in.right;
+        if (ropeLock > 0 || !pl.onClimbable()) return;
+        if (pressL || pressR) {
+            int side = pressL ? 1 : 2;
+            if (side != lastSide) {
+                lastSide = side;
+                boost = 6;
+                presses.addLast(clock);
+                while (!presses.isEmpty() && clock - presses.peekFirst() > 20) presses.removeFirst();
+                if (presses.size() > 7) {
+                    double yaw = Math.toRadians(pl.getYRot());
+                    double sx = Math.cos(yaw) * (pressL ? 1 : -1), sz = Math.sin(yaw) * (pressL ? 1 : -1);
+                    pl.setPos(pl.getX() + sx * 0.9, pl.getY(), pl.getZ() + sz * 0.9);
+                    pl.setDeltaMovement(sx * 0.3, -0.4, sz * 0.3);
+                    tumble = 30;
+                    ropeLock = 40;
+                    presses.clear();
+                    boost = 0;
+                    return;
+                }
+            }
         }
         in.forwardImpulse = 0f;
         in.leftImpulse = 0f;
-        if (in.up) in.jumping = true;
-        else if (in.down) {
+        if (in.up || boost > 0) {
+            in.jumping = true;
+            if (boost > 0) boost--;
+        } else if (in.down) {
             in.shiftKeyDown = false;
             pl.setDeltaMovement(0, -0.18, 0);
         } else in.shiftKeyDown = true;
@@ -386,6 +414,12 @@ public class ClientScene {
             e.setYaw(yawPath + diff);
             e.setPitch(Mth.clamp(e.getPitch(), -45f, 55f));
         }
+        if (slip > 0) {
+            float k = slip > 22 ? (30 - slip) / 8f : (slip < 8 ? slip / 8f : 1f);
+            e.setPitch(Mth.lerp(k, e.getPitch(), -80f));
+            e.setRoll(k * 12f);
+            return;
+        }
         if (tumble > 0) e.setRoll(tumble * 16f);
         else if (inSqueeze(mc.player.getZ()) && mc.level != null) {
             e.setRoll((float) (Math.sin((mc.level.getGameTime() + e.getPartialTick()) * 0.35) * 1.4));
@@ -415,11 +449,6 @@ public class ClientScene {
     @SubscribeEvent
     public static void onHand(RenderHandEvent e) {
         if (cutscene && (alpha > 0.5f || camOn)) e.setCanceled(true);
-    }
-
-    @SubscribeEvent
-    public static void onScreenOpen(ScreenEvent.Opening e) {
-        if (cutscene && e.getNewScreen() instanceof PauseScreen) e.setCanceled(true);
     }
 
     /** Меню паузы до и во время сцены показывает чёрный фон, а не мир за ним. */

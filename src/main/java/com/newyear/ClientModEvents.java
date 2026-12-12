@@ -1,6 +1,5 @@
 package com.newyear;
 
-import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -10,7 +9,8 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 public class ClientModEvents {
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
-        e.registerEntityRenderer(ModEntities.NPC.get(), NpcRenderer::new);
-        e.registerEntityRenderer(ModEntities.PEEL.get(), ThrownItemRenderer::new);
+        e.registerEntityRenderer(ModEntities.NPC.get(), ctx -> new NpcRenderer(ctx, false));
+        e.registerEntityRenderer(ModEntities.ELF.get(), ctx -> new NpcRenderer(ctx, true));
+        e.registerEntityRenderer(ModEntities.PEEL.get(), PeelRenderer::new);
     }
 }

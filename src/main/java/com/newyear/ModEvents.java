@@ -10,5 +10,6 @@ public class ModEvents {
     @SubscribeEvent
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(ModEntities.NPC.get(), PathfinderMob.createMobAttributes().build());
+        e.put(ModEntities.ELF.get(), PathfinderMob.createMobAttributes().build());
     }
 }

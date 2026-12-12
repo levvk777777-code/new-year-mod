@@ -1,18 +1,23 @@
 package com.newyear;
 
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Летит, падает на землю и лежит; кто наступит, тот поскользнётся. */
+/** Летит, падает на землю и лежит; кто наступит, тот поскользнётся и упадёт на спину. */
 public class BananaPeelEntity extends ThrowableItemProjectile {
-    private boolean landed;
+    private boolean dropping, landed;
     private int life;
 
     public BananaPeelEntity(EntityType<? extends BananaPeelEntity> type, Level level) {
@@ -35,36 +40,49 @@ public class BananaPeelEntity extends ThrowableItemProjectile {
             slip(((EntityHitResult) result).getEntity());
             discard();
         } else {
-            landed = true;
+            dropping = true;
             setDeltaMovement(Vec3.ZERO);
-            setNoGravity(true);
         }
     }
 
     @Override
     public void tick() {
-        if (!landed) {
+        if (!dropping && !landed) {
             super.tick();
             return;
         }
         life++;
+        if (dropping && !landed) {
+            setDeltaMovement(0, Math.max(-0.8, getDeltaMovement().y - 0.06), 0);
+            move(MoverType.SELF, getDeltaMovement());
+            if (onGround()) {
+                landed = true;
+                dropping = false;
+                setDeltaMovement(Vec3.ZERO);
+            }
+        }
         if (level().isClientSide) return;
-        if (life > 600) {
+        if (life > 900) {
             discard();
             return;
         }
-        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(0.3))) {
-            if (e != getOwner() || life > 30) {
-                slip(e);
-                discard();
-                return;
+        if (landed) {
+            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(0.35))) {
+                if (e != getOwner() || life > 40) {
+                    slip(e);
+                    discard();
+                    return;
+                }
             }
         }
     }
 
-    private static void slip(Entity e) {
+    private void slip(Entity e) {
         Vec3 d = e.getLookAngle();
-        e.setDeltaMovement(d.x * 1.1, 0.45, d.z * 1.1);
+        e.setDeltaMovement(-d.x * 0.55, 0.38, -d.z * 0.55);
         e.hurtMarked = true;
+        if (e instanceof ServerPlayer sp) PacketDistributor.sendToPlayer(sp, ScenePacket.of(ScenePacket.SLIP));
+        level().playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 1.6F, 0.7F);
+        level().playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.PLAYER_SMALL_FALL, SoundSource.PLAYERS, 1.2F, 0.6F);
     }
 }
