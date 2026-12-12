@@ -38,7 +38,8 @@ public class Scene {
 
     private static Scene active;
 
-    private enum Phase { PREP, FADEIN, WALK, KNOCK, FADEOUT, TITLE }
+    private enum Phase { PREP, FADEIN, WALK, KNOCK, PART2 }
+    private Part2 part2;
 
     private static final int[] LINE_Z = {18, 40, 62, 84};
     private static final String[] LINES = {
@@ -201,21 +202,16 @@ public class Scene {
                     level.playSound(null, 0.5, oy + 3, PathMath.DOOR_Z, SoundEvents.NOTE_BLOCK_BASEDRUM.value(), SoundSource.MASTER, 3.0F, 0.6F);
                     for (ServerPlayer p : ps) p.swing(InteractionHand.MAIN_HAND, true);
                 }
-                if (timer >= 170) {
-                    sendAll(ScenePacket.of(ScenePacket.FADE_OUT));
-                    phase = Phase.FADEOUT;
+                if (timer >= 130) {
+                    part2 = new Part2(server, level, ids, oy);
+                    part2.begin();
+                    phase = Phase.PART2;
                     timer = 0;
                 }
             }
-            case FADEOUT -> {
-                if (timer >= 70) {
-                    sendAll(new ScenePacket(ScenePacket.TITLE, "Конец 1 части", 0, 0, 3));
-                    phase = Phase.TITLE;
-                    timer = 0;
-                }
-            }
-            case TITLE -> {
-                if (timer >= 120) finish();
+            case PART2 -> {
+                part2.tick();
+                if (part2.finished) finish();
             }
         }
     }
@@ -280,6 +276,7 @@ public class Scene {
         if (envTick == 70) {
             sp.getInventory().setItem(envSlot, new ItemStack(ModItems.PAPER.get()));
             sendAll(ScenePacket.of(ScenePacket.LETTER));
+            for (ServerPlayer q : players()) q.getInventory().add(new ItemStack(ModItems.PAPER.get()));
         }
         if (envTick >= 500) endEnvelope(sp);
     }
@@ -312,6 +309,7 @@ public class Scene {
     private void finish() {
         level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(prevTick, server);
         builder.release();
+        if (part2 != null) part2.release();
         if (envTick >= 0) {
             ServerPlayer sp = server.getPlayerList().getPlayer(envId);
             if (sp != null) endEnvelope(sp);

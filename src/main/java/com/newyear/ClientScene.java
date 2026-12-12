@@ -10,6 +10,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -52,12 +55,24 @@ public class ClientScene {
     private static double lateral;
     private static CameraType prevCam = null;
     private static boolean letterHint = false;
+    private static boolean cutscene = false;
+    private static double[] lookT = null;
+    private static float lookSpeed = 0.1f;
+    private static boolean camOn = false, camInit = false;
+    private static final double[] camTarget = new double[6], camCur = new double[6];
+    private static float camLerp = 0.1f;
+    private static String task = "";
+    private static int flash = 0, flashMax = 1, flicker = 0, backstep = 0, ropeLock = 0, tumble = 0;
 
     /** Пока true, стартовое меню возвращается после закрытия паузы/других экранов. */
     public static boolean menuLocked = false;
 
     public static String title() {
         return title;
+    }
+
+    public static void openLetter() {
+        Minecraft.getInstance().setScreen(new LetterScreen());
     }
 
     public static void letterClosed() {
@@ -69,6 +84,7 @@ public class ClientScene {
         switch (p.kind()) {
             case ScenePacket.BLACK -> {
                 sceneActive = true;
+                cutscene = true;
                 menuLocked = false;
                 alpha = 1f;
                 target = 1f;
@@ -77,7 +93,7 @@ public class ClientScene {
             }
             case ScenePacket.FADE_IN -> {
                 target = 0f;
-                speed = 0.007f;
+                speed = p.a() > 0 ? p.a() / 1000f : 0.007f;
                 if (mc.screen instanceof NewYearScreen) mc.setScreen(null);
                 if (prevCam == null) prevCam = mc.options.getCameraType();
                 mc.options.setCameraType(CameraType.FIRST_PERSON);
@@ -85,7 +101,7 @@ public class ClientScene {
             }
             case ScenePacket.FADE_OUT -> {
                 target = 1f;
-                speed = 0.02f;
+                speed = p.a() > 0 ? p.a() / 1000f : 0.02f;
             }
             case ScenePacket.SUBTITLE -> {
                 String t = p.text();
@@ -108,8 +124,46 @@ public class ClientScene {
                 titleScale = Math.max(1, p.c());
             }
             case ScenePacket.LETTER -> letterHint = true;
+            case ScenePacket.LOOK -> {
+                if (p.text().isEmpty()) lookT = null;
+                else {
+                    String[] t = p.text().split(";");
+                    lookT = new double[]{Double.parseDouble(t[0]), Double.parseDouble(t[1]), Double.parseDouble(t[2])};
+                    lookSpeed = Float.parseFloat(t[3]);
+                }
+            }
+            case ScenePacket.CAM -> {
+                String[] t = p.text().split(";");
+                for (int i = 0; i < 6; i++) camTarget[i] = Double.parseDouble(t[i]);
+                camLerp = Float.parseFloat(t[6]);
+                if (!camOn) {
+                    camOn = true;
+                    camInit = false;
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                }
+            }
+            case ScenePacket.CAM_OFF -> {
+                camOn = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+            }
+            case ScenePacket.TASK -> task = p.text();
+            case ScenePacket.FLASH -> {
+                flash = p.b() > 0 ? p.b() : p.a();
+                flashMax = Math.max(1, flash);
+            }
+            case ScenePacket.CUTSCENE -> cutscene = p.a() == 1;
+            case ScenePacket.GAME -> mc.setScreen(MiniGames.make(p.a()));
+            case ScenePacket.BACKSTEP -> backstep = p.a();
+            case ScenePacket.FLICKER -> flicker = p.a();
             case ScenePacket.RESET -> {
                 sceneActive = false;
+                cutscene = false;
+                lookT = null;
+                camOn = false;
+                task = "";
+                flash = 0;
+                flicker = 0;
+                backstep = 0;
                 menuLocked = false;
                 walking = false;
                 pov = false;
@@ -145,6 +199,10 @@ public class ClientScene {
         target = 0f;
         walking = false;
         sceneActive = false;
+        cutscene = false;
+        camOn = false;
+        lookT = null;
+        task = "";
         pov = false;
         menuLocked = false;
         letterHint = false;
@@ -171,7 +229,31 @@ public class ClientScene {
             mc.setScreen(new NewYearScreen());
         }
         tickSubtitle(mc);
-        if (walking && mc.player != null) {
+        if (flash > 0) flash--;
+        if (flicker > 0) flicker--;
+        if (backstep > 0) backstep--;
+        if (ropeLock > 0) ropeLock--;
+        if (tumble > 0) tumble--;
+        if (lookT != null && mc.player != null) {
+            LocalPlayer pl = mc.player;
+            double dx = lookT[0] - pl.getX(), dy = lookT[1] - pl.getEyeY(), dz = lookT[2] - pl.getZ();
+            double hd = Math.sqrt(dx * dx + dz * dz);
+            float yaw = (float) (Mth.atan2(-dx, dz) * (180.0 / Math.PI));
+            float pitch = (float) (-(Mth.atan2(dy, hd) * (180.0 / Math.PI)));
+            pl.setYRot(pl.getYRot() + Mth.wrapDegrees(yaw - pl.getYRot()) * lookSpeed);
+            pl.setXRot(pl.getXRot() + Mth.wrapDegrees(pitch - pl.getXRot()) * lookSpeed);
+            pl.yRotO = pl.getYRot();
+            pl.xRotO = pl.getXRot();
+        }
+        if (camOn) {
+            if (!camInit) {
+                for (int i = 0; i < 6; i++) camCur[i] = camTarget[i];
+                camInit = true;
+            } else {
+                for (int i = 0; i < 6; i++) camCur[i] += (camTarget[i] - camCur[i]) * camLerp;
+            }
+        }
+        if (walking && lookT == null && !camOn && mc.player != null) {
             // взгляд свободный, но назад посмотреть нельзя
             LocalPlayer pl = mc.player;
             float yawPath = pathYaw(pl.getZ());
@@ -228,10 +310,18 @@ public class ClientScene {
     /** Автоходьба по тропинке в сторону, куда нужно, независимо от того, куда смотрит игрок. */
     @SubscribeEvent
     public static void onInput(MovementInputUpdateEvent e) {
-        if (!walking) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         LocalPlayer pl = mc.player;
+        if (backstep > 0) {
+            e.getInput().forwardImpulse = -0.5f;
+            e.getInput().leftImpulse = 0f;
+            return;
+        }
+        if (!walking) {
+            ropeInput(e, pl);
+            return;
+        }
         boolean sq = inSqueeze(pl.getZ());
         double lat = sq ? lateral * 0.1 : lateral;
         double tx = PathMath.centerX(pl.getZ() + 5.0) + 0.5 + lat;
@@ -245,24 +335,59 @@ public class ClientScene {
         e.getInput().jumping = false;
     }
 
+    /** Верёвка: W вверх, S вниз, A/D — падение кубарем (урон отключён). */
+    private static void ropeInput(MovementInputUpdateEvent e, LocalPlayer pl) {
+        if (ropeLock > 0 || !pl.onClimbable()) return;
+        var in = e.getInput();
+        if (in.left || in.right) {
+            double yaw = Math.toRadians(pl.getYRot());
+            double sx = Math.cos(yaw) * (in.left ? 1 : -1), sz = Math.sin(yaw) * (in.left ? 1 : -1);
+            pl.setPos(pl.getX() + sx * 0.9, pl.getY(), pl.getZ() + sz * 0.9);
+            pl.setDeltaMovement(sx * 0.3, -0.4, sz * 0.3);
+            tumble = 30;
+            ropeLock = 40;
+            return;
+        }
+        in.forwardImpulse = 0f;
+        in.leftImpulse = 0f;
+        if (in.up) in.jumping = true;
+        else if (in.down) {
+            in.shiftKeyDown = false;
+            pl.setDeltaMovement(0, -0.18, 0);
+        } else in.shiftKeyDown = true;
+    }
+
     /** Мышка работает, но плавно и без разворота назад. */
     @SubscribeEvent
     public static void onTurn(CalculatePlayerTurnEvent e) {
-        if (sceneActive) {
-            e.setCinematicCameraEnabled(true);
-            e.setMouseSensitivity(e.getMouseSensitivity() * 0.7);
+        if (cutscene) {
+            if (walking && lookT == null) {
+                e.setCinematicCameraEnabled(true);
+                e.setMouseSensitivity(e.getMouseSensitivity() * 0.7);
+            } else e.setMouseSensitivity(0.0);
         }
     }
 
     @SubscribeEvent
     public static void onCamera(ViewportEvent.ComputeCameraAngles e) {
         Minecraft mc = Minecraft.getInstance();
-        if (!pov || mc.player == null) return;
-        float yawPath = pathYaw(mc.player.getZ());
-        float diff = Mth.clamp(Mth.wrapDegrees(e.getYaw() - yawPath), -LOOK_LIMIT, LOOK_LIMIT);
-        e.setYaw(yawPath + diff);
-        e.setPitch(Mth.clamp(e.getPitch(), -45f, 55f));
-        if (inSqueeze(mc.player.getZ()) && mc.level != null) {
+        if (mc.player == null) return;
+        if (camOn && camInit) {
+            e.getCamera().setPosition(camCur[0], camCur[1], camCur[2]);
+            double dx = camCur[3] - camCur[0], dy = camCur[4] - camCur[1], dz = camCur[5] - camCur[2];
+            double hd = Math.sqrt(dx * dx + dz * dz);
+            e.setYaw((float) (Mth.atan2(-dx, dz) * (180.0 / Math.PI)));
+            e.setPitch((float) (-(Mth.atan2(dy, hd) * (180.0 / Math.PI))));
+            return;
+        }
+        if (walking && lookT == null) {
+            float yawPath = pathYaw(mc.player.getZ());
+            float diff = Mth.clamp(Mth.wrapDegrees(e.getYaw() - yawPath), -LOOK_LIMIT, LOOK_LIMIT);
+            e.setYaw(yawPath + diff);
+            e.setPitch(Mth.clamp(e.getPitch(), -45f, 55f));
+        }
+        if (tumble > 0) e.setRoll(tumble * 16f);
+        else if (inSqueeze(mc.player.getZ()) && mc.level != null) {
             e.setRoll((float) (Math.sin((mc.level.getGameTime() + e.getPartialTick()) * 0.35) * 1.4));
         }
     }
@@ -270,31 +395,37 @@ public class ClientScene {
     @SubscribeEvent
     public static void onKey(InputEvent.Key e) {
         Minecraft mc = Minecraft.getInstance();
-        if (e.getKey() == GLFW.GLFW_KEY_X && e.getAction() == GLFW.GLFW_PRESS && letterHint
-                && mc.screen == null && mc.player != null) {
+        if (e.getKey() != GLFW.GLFW_KEY_X || e.getAction() != GLFW.GLFW_PRESS || mc.screen != null || mc.player == null) return;
+        if (letterHint) {
             mc.setScreen(new LetterScreen());
+            return;
+        }
+        HitResult hr = mc.hitResult;
+        if (hr instanceof BlockHitResult b && hr.getType() == HitResult.Type.BLOCK
+                && mc.level != null && mc.level.getBlockState(b.getBlockPos()).is(Blocks.GOLD_BLOCK)) {
+            PacketDistributor.sendToServer(new ActionPacket(1, b.getBlockPos().getX(), b.getBlockPos().getY(), b.getBlockPos().getZ()));
         }
     }
 
     @SubscribeEvent
     public static void onLayer(RenderGuiLayerEvent.Pre e) {
-        if (sceneActive && "minecraft".equals(e.getName().getNamespace())) e.setCanceled(true);
+        if (cutscene && "minecraft".equals(e.getName().getNamespace())) e.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void onHand(RenderHandEvent e) {
-        if (sceneActive && alpha > 0.5f) e.setCanceled(true);
+        if (cutscene && (alpha > 0.5f || camOn)) e.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void onScreenOpen(ScreenEvent.Opening e) {
-        if (sceneActive && e.getNewScreen() instanceof PauseScreen) e.setCanceled(true);
+        if (cutscene && e.getNewScreen() instanceof PauseScreen) e.setCanceled(true);
     }
 
     /** Меню паузы до и во время сцены показывает чёрный фон, а не мир за ним. */
     @SubscribeEvent
     public static void onScreenRender(ScreenEvent.Render.Pre e) {
-        if ((menuLocked || sceneActive) && e.getScreen() instanceof PauseScreen) {
+        if ((menuLocked || cutscene) && e.getScreen() instanceof PauseScreen) {
             e.getGuiGraphics().fill(0, 0, e.getScreen().width, e.getScreen().height, 0xFF000000);
         }
     }
@@ -325,6 +456,19 @@ public class ClientScene {
             Component shown = Component.literal(subName).withStyle(ChatFormatting.GOLD)
                     .append(Component.literal(subMsg.substring(0, Math.min(revealed, subMsg.length()))).withStyle(ChatFormatting.WHITE));
             g.drawString(mc.font, shown, x, y, 0xFFFFFFFF);
+        }
+        if (flash > 0) {
+            int fa = (int) (255f * flash / flashMax);
+            g.fill(0, 0, w, h, (fa << 24) | 0xFFFFFF);
+        }
+        if (flicker > 0 && (flicker / 4) % 2 == 0) g.fill(0, 0, w, h, 0xFF000000);
+        if (!task.isEmpty() && mc.screen == null) {
+            String[] lines = task.split("\n");
+            int maxw = 0;
+            for (String ln : lines) maxw = Math.max(maxw, mc.font.width(ln));
+            g.fill(w - maxw - 16, 6, w - 4, 12 + lines.length * 11, 0x99000000);
+            for (int i = 0; i < lines.length; i++)
+                g.drawString(mc.font, lines[i], w - maxw - 10, 10 + i * 11, i == 0 ? 0xFFFFD700 : 0xFFFFFFFF);
         }
         if (letterHint && mc.screen == null) {
             String t = "Нажмите X, чтобы посмотреть";

@@ -1,5 +1,11 @@
 {
   "item.newyear.envelope": "Конверт",
   "item.newyear.paper_letter": "Письмо",
+  "item.newyear.banana_peel": "Банановая кожурка",
+  "item.newyear.banana_gun": "Банановая пушка",
+  "item.newyear.plug_half": "Половина вилки",
+  "block.newyear.rope": "Верёвка",
+  "entity.newyear.npc": "Житель",
+  "entity.newyear.banana_peel": "Банановая кожурка",
   "generator.newyear.newyear": "New Year"
 }

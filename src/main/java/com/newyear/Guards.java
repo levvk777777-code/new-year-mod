@@ -13,7 +13,7 @@ public class Guards {
     /** В мире мода мобы не появляются вообще. */
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent e) {
-        if (e.getLevel() instanceof ServerLevel sl && Scene.isSceneLevel(sl) && e.getEntity() instanceof Mob) {
+        if (e.getLevel() instanceof ServerLevel sl && Scene.isSceneLevel(sl) && e.getEntity() instanceof Mob && !(e.getEntity() instanceof NpcEntity)) {
             e.setCanceled(true);
         }
     }

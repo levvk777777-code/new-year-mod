@@ -192,6 +192,7 @@ public class SceneBuilder {
         lamps();
         statues();
         castle();
+        Part2Builder.interior(new Pen(level, ox, oy, oz));
     }
 
     private void branches() {

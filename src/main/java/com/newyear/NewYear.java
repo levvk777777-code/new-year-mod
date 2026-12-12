@@ -8,6 +8,8 @@ public class NewYear {
     public static final String MODID = "newyear";
 
     public NewYear(IEventBus modBus) {
+        ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
+        ModEntities.ENTITIES.register(modBus);
     }
 }

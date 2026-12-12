@@ -13,6 +13,8 @@ public class Net {
         PayloadRegistrar reg = event.registrar("1");
         reg.playToServer(StartPacket.TYPE, StartPacket.CODEC,
                 (p, ctx) -> Scene.requestStart((ServerPlayer) ctx.player(), p.withFriends()));
+        reg.playToServer(ActionPacket.TYPE, ActionPacket.CODEC,
+                (p, ctx) -> Part2.handleAction((ServerPlayer) ctx.player(), p));
         reg.playToClient(ScenePacket.TYPE, ScenePacket.CODEC,
                 (p, ctx) -> ClientScene.handle(p));
     }
