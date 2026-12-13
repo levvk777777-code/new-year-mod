@@ -4,6 +4,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
@@ -31,6 +33,11 @@ public class BananaPeelEntity extends ThrowableItemProjectile {
     @Override
     protected Item getDefaultItem() {
         return ModItems.BANANA_PEEL.get();
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity e) {
+        return !(e instanceof ArmorStand) && !(e instanceof NpcEntity) && super.canHitEntity(e);
     }
 
     @Override
@@ -67,7 +74,7 @@ public class BananaPeelEntity extends ThrowableItemProjectile {
             return;
         }
         if (landed) {
-            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(0.35))) {
+            for (Player e : level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(0.35))) {
                 if (e != getOwner() || life > 40) {
                     slip(e);
                     discard();

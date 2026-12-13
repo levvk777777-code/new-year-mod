@@ -57,6 +57,8 @@ public class ClientScene {
     private static boolean letterHint = false;
     private static boolean cutscene = false;
     private static double[] lookT = null;
+    private static boolean lookLimited = false;
+    private static int lookTicks = 0;
     private static float lookSpeed = 0.1f;
     private static boolean camOn = false, camInit = false;
     private static final double[] camTarget = new double[6], camCur = new double[6];
@@ -120,6 +122,7 @@ public class ClientScene {
             case ScenePacket.WALK_ON -> {
                 walking = true;
                 lateral = p.c() / 10.0;
+                lookLimited = p.b() == 1;
             }
             case ScenePacket.WALK_OFF -> walking = false;
             case ScenePacket.TITLE -> {
@@ -133,6 +136,7 @@ public class ClientScene {
                     String[] t = p.text().split(";");
                     lookT = new double[]{Double.parseDouble(t[0]), Double.parseDouble(t[1]), Double.parseDouble(t[2])};
                     lookSpeed = Float.parseFloat(t[3]);
+                    lookTicks = 45;
                 }
             }
             case ScenePacket.CAM -> {
@@ -142,8 +146,8 @@ public class ClientScene {
                 if (!camOn) {
                     camOn = true;
                     camInit = false;
-                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                 }
+                mc.options.setCameraType(p.a() == 1 ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
             }
             case ScenePacket.CAM_OFF -> {
                 camOn = false;
@@ -163,6 +167,8 @@ public class ClientScene {
                 sceneActive = false;
                 cutscene = false;
                 lookT = null;
+                lookLimited = false;
+                lookTicks = 0;
                 camOn = false;
                 task = "";
                 flash = 0;
@@ -250,6 +256,7 @@ public class ClientScene {
             pl.setXRot(pl.getXRot() + Mth.wrapDegrees(pitch - pl.getXRot()) * lookSpeed);
             pl.yRotO = pl.getYRot();
             pl.xRotO = pl.getXRot();
+            if (--lookTicks <= 0) lookT = null;
         }
         if (camOn) {
             if (!camInit) {
@@ -259,7 +266,7 @@ public class ClientScene {
                 for (int i = 0; i < 6; i++) camCur[i] += (camTarget[i] - camCur[i]) * camLerp;
             }
         }
-        if (walking && lookT == null && !camOn && mc.player != null) {
+        if (walking && lookLimited && lookT == null && !camOn && mc.player != null) {
             // взгляд свободный, но назад посмотреть нельзя
             LocalPlayer pl = mc.player;
             float yawPath = pathYaw(pl.getZ());
@@ -303,7 +310,7 @@ public class ClientScene {
                 char c = subMsg.charAt(revealed - 1);
                 if (c != ' ') {
                     float pitch = subPitch + (mc.level != null ? (mc.level.random.nextFloat() - 0.5f) * 0.1f : 0f);
-                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT.value(), pitch, 0.5f));
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT.value(), pitch, 0.12f));
                 }
                 if (revealed >= subMsg.length()) hold = 80;
             }
@@ -354,6 +361,12 @@ public class ClientScene {
         prevL = in.left;
         prevR = in.right;
         if (ropeLock > 0 || !pl.onClimbable()) return;
+        if (in.jumping && boost == 0) {
+            double yaw = Math.toRadians(pl.getYRot());
+            pl.setDeltaMovement(Math.sin(yaw) * 0.35, 0.42, -Math.cos(yaw) * 0.35);
+            ropeLock = 12;
+            return;
+        }
         if (pressL || pressR) {
             int side = pressL ? 1 : 2;
             if (side != lastSide) {
@@ -388,11 +401,10 @@ public class ClientScene {
     /** Мышка работает, но плавно и без разворота назад. */
     @SubscribeEvent
     public static void onTurn(CalculatePlayerTurnEvent e) {
-        if (cutscene) {
-            if (walking && lookT == null) {
-                e.setCinematicCameraEnabled(true);
-                e.setMouseSensitivity(e.getMouseSensitivity() * 0.7);
-            } else e.setMouseSensitivity(0.0);
+        if (lookT != null) e.setMouseSensitivity(0.0);
+        else if (walking && lookLimited) {
+            e.setCinematicCameraEnabled(true);
+            e.setMouseSensitivity(e.getMouseSensitivity() * 0.7);
         }
     }
 
@@ -408,7 +420,7 @@ public class ClientScene {
             e.setPitch((float) (-(Mth.atan2(dy, hd) * (180.0 / Math.PI))));
             return;
         }
-        if (walking && lookT == null) {
+        if (walking && lookLimited && lookT == null) {
             float yawPath = pathYaw(mc.player.getZ());
             float diff = Mth.clamp(Mth.wrapDegrees(e.getYaw() - yawPath), -LOOK_LIMIT, LOOK_LIMIT);
             e.setYaw(yawPath + diff);

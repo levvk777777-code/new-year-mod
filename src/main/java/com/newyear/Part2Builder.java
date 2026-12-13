@@ -140,7 +140,7 @@ public final class Part2Builder {
                 p.set(29, y, z, plank(y, z));
             }
             for (int x = -28; x <= 28; x++) {
-                boolean arch = x >= -8 && x <= 7 && y <= 16;
+                boolean arch = x >= -11 && x <= 10;
                 if (!arch) p.set(x, y, back, plank(y, x));
                 boolean door = x >= -5 && x <= 4 && y <= 12;
                 if (!door && !p.get(x, y, F + 1).is(Blocks.LIGHT)) p.set(x, y, F + 1, plank(y, x));
@@ -252,24 +252,29 @@ public final class Part2Builder {
         for (int[] g : castleGarlands()) p.set(g[0], g[1], g[2], DEAD);
 
         // вход в зал с ёлкой: проход в задней стене и вестибюль
-        for (int y = 1; y <= 16; y++)
-            for (int x = -8; x <= 7; x++) p.air(x, y, F + 42);
-        for (int z = F + 43; z <= F + 56; z++) {
-            for (int x = -9; x <= 8; x++) {
-                p.set(x, 0, z, floor(x, z));
-                p.set(x, 17, z, plank(17, x));
-                p.set(x, 18, z, b(Blocks.DEEPSLATE_TILES));
+        for (int y = 1; y <= 30; y++)
+            for (int x = -11; x <= 10; x++) {
+                p.air(x, y, F + 42);
+                p.air(x, y, F + 41);
             }
-            for (int y = 1; y <= 16; y++) {
-                p.set(-9, y, z, plank(y, z));
-                p.set(8, y, z, plank(y, z));
+        for (int z = F + 43; z <= F + 56; z++) {
+            for (int x = -12; x <= 11; x++) {
+                p.set(x, 0, z, floor(x, z));
+                p.set(x, 31, z, plank(31, x));
+                p.set(x, 32, z, b(Blocks.DEEPSLATE_TILES));
+            }
+            for (int y = 1; y <= 30; y++) {
+                p.set(-12, y, z, plank(y, z));
+                p.set(11, y, z, plank(y, z));
             }
             for (int x = -2; x <= 1; x++) p.set(x, 1, z, b(Blocks.RED_CARPET));
         }
-        chandelier(p, 0, F + 47, 16, 9);
-        chandelier(p, 0, F + 53, 16, 9);
-        p.set(0, 5, F + 47, LIGHT);
-        p.set(0, 5, F + 53, LIGHT);
+        for (int z : new int[]{F + 46, F + 52}) {
+            chandelier(p, -6, z, 30, 13);
+            chandelier(p, 4, z, 30, 13);
+            p.set(-6, 5, z, LIGHT);
+            p.set(4, 5, z, LIGHT);
+        }
 
         rotunda(p, r);
 
@@ -312,8 +317,8 @@ public final class Part2Builder {
             prevIn = rin;
         }
         // проход из вестибюля и выход на террасу
-        for (int y = 1; y <= 16; y++)
-            for (int x = -8; x <= 7; x++)
+        for (int y = 1; y <= 24; y++)
+            for (int x = -11; x <= 10; x++)
                 for (int z = F + 50; z <= F + 58; z++) p.air(x, y, z);
         for (int y = 1; y <= 8; y++)
             for (int x = -3; x <= 2; x++)
@@ -386,160 +391,115 @@ public final class Part2Builder {
                 for (int z = cz + 43; z <= TERRACE_Z0 + 2; z++) p.air(x, y, z);
     }
 
-    // ---------------------------------------------------------------- фабрика игрушек
+    // ---------------------------------------------------------------- квест 1: комната конвейеров (справа)
 
-    public static final int[][] FACTORY_PARTS = {{-30, 11, 44}, {30, 11, 44}, {0, 15, 56}};
-    public static final int FACTORY_INSTALL_Z = 16;
+    public static final int[] BELT_Z = {F + 7, F + 13, F + 19};
+    public static final int INSTALL_X = 27, INSTALL_Z = F + 13;
 
     public static List<int[]> beltCells() {
         List<int[]> out = new ArrayList<>();
-        for (int bx : new int[]{-30, 0, 30})
-            for (int dx = -1; dx <= 1; dx++)
-                for (int z = 22; z <= 52; z++) out.add(new int[]{bx + dx, z});
+        for (int z : BELT_Z) for (int x = 14; x <= 26; x++) out.add(new int[]{x, z});
         return out;
     }
 
-    public static List<Label> factoryLabels() {
+    public static List<Label> conveyorLabels() {
         List<Label> l = new ArrayList<>();
-        l.add(new Label(0.5, 6.5, FACTORY_INSTALL_Z + 0.5, "Главный конвейер: сюда вставить детали"));
-        l.add(new Label(0.5, 4.0, 9.5, "Старт: прыгай по красно-белым платформам вверх"));
+        l.add(new Label(20.5, 9.0, F + 11.5, "Забирайся по платформам вверх и найди 3 золотые детали"));
+        l.add(new Label(INSTALL_X + 0.5, 6.5, INSTALL_Z + 0.5, "Сюда вставить детали"));
         return l;
     }
 
-    private static void plat(Pen p, int x, int y, int z, int i) {
-        p.fill(x - 1, y, z - 1, x + 1, y, z + 1, (i & 1) == 0 ? b(Blocks.RED_WOOL) : b(Blocks.WHITE_WOOL));
+    private static double[] along(double[][] poly, double d) {
+        double total = 0;
+        double[] len = new double[poly.length];
+        for (int i = 0; i < poly.length; i++) {
+            double[] a = poly[i], c = poly[(i + 1) % poly.length];
+            len[i] = Math.hypot(c[0] - a[0], c[1] - a[1]);
+            total += len[i];
+        }
+        d = d % total;
+        for (int i = 0; i < poly.length; i++) {
+            if (d <= len[i]) {
+                double[] a = poly[i], c = poly[(i + 1) % poly.length];
+                double t = len[i] == 0 ? 0 : d / len[i];
+                return new double[]{a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t};
+            }
+            d -= len[i];
+        }
+        return poly[0];
     }
 
-    private static void leg(Pen p, int x1, int y1, int z1, int x2, int y2, int z2) {
-        double dist = Math.hypot(x2 - x1, z2 - z1);
-        int n = Math.max((int) Math.ceil(dist / 5.0), Math.abs(y2 - y1));
-        for (int i = 1; i <= n; i++) {
-            double t = i / (double) n;
-            plat(p, (int) Math.round(x1 + (x2 - x1) * t), (int) Math.round(y1 + (y2 - y1) * t), (int) Math.round(z1 + (z2 - z1) * t), i);
+    /** Паркур по спирали вдоль стен комнаты конвейеров. parts получает координаты трёх золотых деталей. */
+    public static void conveyorQuest(Pen p, List<int[]> parts) {
+        double[][] poly = {{14, F + 4}, {26, F + 4}, {26, F + 20}, {14, F + 20}, {14, F + 6}};
+        for (int k = 0; k < 32; k++) {
+            double[] pt = along(poly, 5.0 * (k + 1));
+            int x = (int) Math.round(pt[0]), z = (int) Math.round(pt[1]);
+            int y = Math.min(25, 1 + (int) (k * 0.8));
+            BlockState s = (k % 4 == 3) ? b(Blocks.PACKED_ICE) : ((k & 1) == 0 ? b(Blocks.RED_WOOL) : b(Blocks.WHITE_WOOL));
+            if (k % 3 == 2) p.fill(x, y, z, x + 1, y, z + 1, s);
+            else p.fill(x - 1, y, z - 1, x + 1, y, z + 1, s);
+            if (k == 8 || k == 18 || k == 28) {
+                p.set(x, y + 1, z, b(Blocks.GOLD_BLOCK));
+                parts.add(new int[]{x, y + 1, z});
+            }
         }
+        for (int y : new int[]{6, 12, 18, 24}) {
+            p.set(20, y, F + 4, LIGHT);
+            p.set(20, y, F + 20, LIGHT);
+            p.set(14, y, F + 12, LIGHT);
+            p.set(26, y, F + 12, LIGHT);
+            p.set(20, y, F + 12, LIGHT);
+        }
+        for (int z : BELT_Z) p.set(INSTALL_X, 4, z, b(Blocks.HOPPER));
     }
 
-    public static void factory(Pen p) {
-        for (int x = -40; x <= 40; x++)
-            for (int z = 0; z <= 60; z++) {
-                p.set(x, 0, z, floor(x, z));
-                p.set(x, 24, z, b(Blocks.SPRUCE_PLANKS));
-            }
-        for (int y = 1; y <= 23; y++) {
-            for (int x = -41; x <= 41; x++) {
-                p.set(x, y, -1, plank(y, x));
-                p.set(x, y, 61, plank(y, x));
-            }
-            for (int z = 0; z <= 60; z++) {
-                p.set(-41, y, z, plank(y, z));
-                p.set(41, y, z, plank(y, z));
-            }
-        }
-        for (int x = -36; x <= 36; x += 8)
-            for (int z = 4; z <= 56; z += 8) {
-                p.set(x, 22, z, LIGHT);
-                p.set(x, 23, z, FROG);
-                p.set(x, 5, z, LIGHT);
-            }
-        for (int[] c : beltCells()) p.set(c[0], 0, c[1], DEAD);
-        for (int bx : new int[]{-30, 0, 30}) {
-            p.fill(bx - 2, 1, 53, bx + 2, 3, 55, b(Blocks.IRON_BLOCK));
-            p.fill(bx - 2, 1, 19, bx + 2, 2, 21, b(Blocks.IRON_BLOCK));
-        }
-        p.fill(-2, 0, 6, 2, 0, 10, b(Blocks.PACKED_ICE));
-        leg(p, 0, 0, 8, 0, 8, 28);
-        leg(p, 0, 8, 28, -30, 10, 44);
-        leg(p, 0, 8, 28, 30, 10, 44);
-        leg(p, 0, 8, 28, 0, 14, 56);
-        for (int[] part : FACTORY_PARTS) p.set(part[0], part[1], part[2], b(Blocks.GOLD_BLOCK));
-        p.fill(-3, 1, 14, 3, 2, 18, b(Blocks.IRON_BLOCK));
-        for (int x = -1; x <= 1; x++) p.set(x, 3, 16, b(Blocks.HOPPER));
-        Random r = new Random(7);
-        for (int x : new int[]{-38, 38})
-            for (int z = 5; z <= 55; z += 10)
-                for (int y = 1; y <= 9; y++) p.set(x, y, z, stripe(y));
-        for (int i = 0; i < 40; i++) {
-            int x = -36 + r.nextInt(73), z = 3 + r.nextInt(55);
-            if (Math.abs(x) < 4 && z < 20) continue;
-            gift(p, x, z, r);
-        }
-    }
+    // ---------------------------------------------------------------- квест 2: комната гирлянд (слева)
 
-    // ---------------------------------------------------------------- арена гирлянд
-
-    public static final int ROPE_Z = 0;
-    public static final int[] ROPE_X = {-8, -4, 0, 4, 8};
-    public static final int TOP_Y = 40;
-    public static final int POOL_Z = 66;
+    public static final int ROPE_X = -28;
+    public static final int[] ROPE_ZS = {F + 3, F + 5, F + 7, F + 9, F + 11};
+    public static final int TOP_Y = 26;
+    public static final int POOL_X = -16, POOL_Z = F + 7;
 
     public static List<Label> garlandLabels() {
         List<Label> l = new ArrayList<>();
-        l.add(new Label(0.5, 6, 1.5, "Верёвки: W вверх, S вниз, или A и D по очереди"));
-        l.add(new Label(0.5, TOP_Y + 6, 8.5, "Вилка: встаньте рядом вдвоём"));
-        l.add(new Label(0.5, 6.5, POOL_Z + 0.5, "Бассейн с розеткой: прыгайте вниз!"));
+        l.add(new Label(ROPE_X + 0.5, 6.5, F + 7.5, "Верёвки: W / S, или A и D по очереди. Пробел: спрыгнуть"));
+        l.add(new Label(-24.5, TOP_Y + 7.5, F + 6.0, "Вилка: возьмите вдвоём"));
+        l.add(new Label(POOL_X + 0.5, 7.0, POOL_Z + 0.5, "Бассейн с розеткой: прыгайте вниз!"));
         return l;
     }
 
-    public static List<int[]> garlandCells2() {
-        List<int[]> out = new ArrayList<>();
-        for (int i = 1; i <= 69; i++) {
-            int sag = (int) Math.round(2 * Math.sin(Math.PI * ((i % 14) / 14.0)));
-            out.add(new int[]{-20, 52 - sag, i});
-            out.add(new int[]{20, 52 - sag, i});
-            out.add(new int[]{-20, 46 - sag, i});
-            out.add(new int[]{20, 46 - sag, i});
-        }
-        return out;
-    }
-
-    public static void garland(Pen p) {
-        for (int x = -20; x <= 20; x++)
-            for (int z = 0; z <= 70; z++) {
-                p.set(x, 0, z, floor(x, z));
-                p.set(x, 60, z, b(Blocks.SPRUCE_PLANKS));
-            }
-        for (int y = 1; y <= 59; y++) {
-            for (int x = -21; x <= 21; x++) {
-                p.set(x, y, -1, plank(y, x));
-                p.set(x, y, 71, plank(y, x));
-            }
-            for (int z = 0; z <= 70; z++) {
-                p.set(-21, y, z, plank(y, z));
-                p.set(21, y, z, plank(y, z));
-            }
-        }
-        for (int y = 6; y <= 56; y += 10)
-            for (int x = -16; x <= 16; x += 8)
-                for (int z = 4; z <= 68; z += 8) p.set(x, y, z, LIGHT);
-        for (int x = -16; x <= 16; x += 8)
-            for (int z = 4; z <= 68; z += 8) p.set(x, 58, z, FROG);
-
-        // верёвки у стены
-        for (int rx : ROPE_X)
-            for (int y = 1; y <= TOP_Y + 3; y++) p.set(rx, y, ROPE_Z, ModBlocks.ROPE.get().defaultBlockState());
+    public static void garlandQuest(Pen p) {
+        BlockState rope = ModBlocks.ROPE.get().defaultBlockState();
+        for (int z : ROPE_ZS)
+            for (int y = 1; y <= TOP_Y + 2; y++) p.set(ROPE_X, y, z, rope);
         // верхняя площадка
-        p.fill(-14, TOP_Y, 1, 14, TOP_Y, 13, b(Blocks.WHITE_WOOL));
-        p.fill(-14, TOP_Y, 1, 14, TOP_Y, 1, b(Blocks.RED_WOOL));
+        p.fill(-27, TOP_Y, F + 2, -24, TOP_Y, F + 13, b(Blocks.WHITE_WOOL));
+        p.fill(-27, TOP_Y, F + 2, -27, TOP_Y, F + 13, b(Blocks.RED_WOOL));
         // вилка: корпус, два штыря, провод
-        p.fill(-1, TOP_Y + 1, 7, 1, TOP_Y + 3, 8, b(Blocks.LIGHT_GRAY_CONCRETE));
-        p.fill(-1, TOP_Y + 2, 9, -1, TOP_Y + 2, 11, b(Blocks.IRON_BLOCK));
-        p.fill(1, TOP_Y + 2, 9, 1, TOP_Y + 2, 11, b(Blocks.IRON_BLOCK));
-        p.fill(0, TOP_Y + 1, 3, 0, TOP_Y + 1, 6, b(Blocks.BLACK_CONCRETE));
+        p.fill(-26, TOP_Y + 1, F + 5, -24, TOP_Y + 3, F + 6, b(Blocks.LIGHT_GRAY_CONCRETE));
+        p.fill(-26, TOP_Y + 2, F + 7, -26, TOP_Y + 2, F + 9, b(Blocks.IRON_BLOCK));
+        p.fill(-24, TOP_Y + 2, F + 7, -24, TOP_Y + 2, F + 9, b(Blocks.IRON_BLOCK));
+        p.fill(-25, TOP_Y + 1, F + 2, -25, TOP_Y + 1, F + 4, b(Blocks.BLACK_CONCRETE));
         // полоса препятствий
-        for (int z = 14; z <= 24; z++) p.set(0, TOP_Y, z, stripe(z));
-        for (int z : new int[]{27, 31, 35, 39}) p.fill(-1, TOP_Y, z, 0, TOP_Y, z + 1, stripe(z));
-        for (int z = 42; z <= 50; z++) p.fill(-1, TOP_Y, z, 1, TOP_Y, z, b(Blocks.PACKED_ICE));
-        int[] stepZ = {53, 56, 59};
-        for (int i = 0; i < stepZ.length; i++) p.fill(-1, TOP_Y + 1 + i, stepZ[i], 1, TOP_Y + 1 + i, stepZ[i] + 1, stripe(i));
-        p.fill(-3, TOP_Y + 3, 61, 3, TOP_Y + 3, 63, b(Blocks.WHITE_WOOL));
-        p.fill(-3, TOP_Y + 3, 61, 3, TOP_Y + 3, 61, b(Blocks.RED_WOOL));
+        for (int z = F + 14; z <= F + 20; z++) p.set(-25, TOP_Y, z, stripe(z));
+        int pz = F + 20;
+        p.fill(-22, TOP_Y, pz, -21, TOP_Y, pz + 1, b(Blocks.RED_WOOL));
+        p.fill(-19, TOP_Y + 1, pz, -18, TOP_Y + 1, pz + 1, b(Blocks.WHITE_WOOL));
+        p.fill(-16, TOP_Y + 1, pz, -15, TOP_Y + 1, pz + 1, b(Blocks.RED_WOOL));
+        p.fill(-15, TOP_Y + 1, F + 16, -14, TOP_Y + 1, F + 17, b(Blocks.PACKED_ICE));
+        p.fill(-15, TOP_Y + 1, F + 12, -14, TOP_Y + 1, F + 13, b(Blocks.PACKED_ICE));
+        p.fill(-15, TOP_Y + 1, F + 8, -14, TOP_Y + 1, F + 9, b(Blocks.WHITE_WOOL));
+        p.fill(-16, TOP_Y + 1, F + 2, -13, TOP_Y + 1, F + 5, b(Blocks.WHITE_WOOL));
+        p.fill(-16, TOP_Y + 1, F + 2, -16, TOP_Y + 1, F + 5, b(Blocks.RED_WOOL));
         // бассейн 3x3 на полу, розетка на стенке
-        p.fill(-2, 1, POOL_Z - 2, 2, 3, POOL_Z + 2, b(Blocks.WHITE_CONCRETE));
-        p.fill(-1, 1, POOL_Z - 1, 1, 3, POOL_Z + 1, b(Blocks.WATER));
-        p.set(0, 2, POOL_Z - 2, b(Blocks.REDSTONE_LAMP));
+        p.fill(POOL_X - 2, 1, POOL_Z - 2, POOL_X + 2, 3, POOL_Z + 2, b(Blocks.WHITE_CONCRETE));
+        p.fill(POOL_X - 1, 1, POOL_Z - 1, POOL_X + 1, 3, POOL_Z + 1, b(Blocks.WATER));
+        p.set(POOL_X, 2, POOL_Z - 2, b(Blocks.REDSTONE_LAMP));
         for (int dx : new int[]{-2, 2})
-            for (int dz : new int[]{-2, 2}) p.fill(dx, 4, POOL_Z + dz, dx, 6, POOL_Z + dz, b(Blocks.SEA_LANTERN));
-        for (int[] g : garlandCells2()) p.set(g[0], g[1], g[2], DEAD);
+            for (int dz : new int[]{-2, 2}) p.fill(POOL_X + dx, 4, POOL_Z + dz, POOL_X + dx, 6, POOL_Z + dz, b(Blocks.SEA_LANTERN));
+        for (int[] l : new int[][]{{-20, 8, F + 12}, {-20, 16, F + 12}, {-20, 23, F + 12}, {-26, 22, F + 18}, {-16, 22, F + 18}, {-22, 29, F + 7}, {-18, 29, F + 14}})
+            p.set(l[0], l[1], l[2], LIGHT);
     }
 
     // ---------------------------------------------------------------- гора
@@ -560,6 +520,9 @@ public final class Part2Builder {
                     p.set(dx, y, MOUNTAIN_Z + dz, s);
                 }
         }
+        for (int dx = -MOUNTAIN_R - 8; dx <= MOUNTAIN_R + 8; dx++)
+            for (int dz = -MOUNTAIN_R - 8; dz <= MOUNTAIN_R + 8; dz++)
+                if (dx * dx + dz * dz <= (MOUNTAIN_R + 8) * (MOUNTAIN_R + 8)) p.set(dx, 0, MOUNTAIN_Z + dz, b(Blocks.SNOW_BLOCK));
         p.fill(-2, MOUNTAIN_H, MOUNTAIN_Z - 2, 2, MOUNTAIN_H + 4, MOUNTAIN_Z + 2, b(Blocks.OCHRE_FROGLIGHT));
         p.fill(-1, MOUNTAIN_H + 5, MOUNTAIN_Z - 1, 1, MOUNTAIN_H + 6, MOUNTAIN_Z + 1, b(Blocks.SEA_LANTERN));
         p.set(0, MOUNTAIN_H + 7, MOUNTAIN_Z, LIGHT);

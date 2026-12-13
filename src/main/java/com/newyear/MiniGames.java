@@ -70,7 +70,10 @@ public final class MiniGames {
         @Override
         public void tick() {
             ticks++;
-            if (ticks % 14 == 0) balls.add(new double[]{40 + r.nextInt(Math.max(1, width - 80)), 40, 2.2 + r.nextDouble() * 1.6, r.nextInt(5)});
+            if (ticks % 10 == 0) {
+                int t = r.nextInt(6);
+                balls.add(new double[]{40 + r.nextInt(Math.max(1, width - 80)), 40, 2.8 + r.nextDouble() * 2.0, t == 5 ? 4 : t});
+            }
             for (Iterator<double[]> it = balls.iterator(); it.hasNext(); ) {
                 double[] b = it.next();
                 b[1] += b[2];
@@ -79,7 +82,7 @@ public final class MiniGames {
                     it.remove();
                 } else if (b[1] > height) it.remove();
             }
-            if (caught >= 8) win();
+            if (caught >= 12) win();
         }
 
         @Override
@@ -97,7 +100,7 @@ public final class MiniGames {
         @Override
         public void render(GuiGraphics g, int mx, int my, float pt) {
             super.render(g, mx, my, pt);
-            header(g, "Лови корзиной игрушки (мышь или A/D). Чёрные угли не ловить! Поймано: " + caught + " из 8");
+            header(g, "Лови корзиной игрушки (мышь или A/D). Чёрные угли не ловить! Поймано: " + caught + " из 12");
             for (double[] b : balls) g.fill((int) b[0] - 8, (int) b[1] - 8, (int) b[0] + 8, (int) b[1] + 8, COLORS[(int) b[3]]);
             g.fill((int) cx - 34, height - 40, (int) cx + 34, height - 24, 0xFFB07030);
         }
@@ -105,28 +108,29 @@ public final class MiniGames {
 
     // ------------------------------------------------------------ 2. провода гирлянды
     static class Wires extends Game {
-        final int[] colors = {0xFFE03030, 0xFF30C040, 0xFF3070E0, 0xFFF0C020};
-        final int[] right = new int[4];
-        final boolean[] linked = new boolean[4];
+        final int[] colors = {0xFFE03030, 0xFF30C040, 0xFF3070E0, 0xFFF0C020, 0xFFB040E0, 0xFF30D0D0};
+        final int[] right = new int[6];
+        final boolean[] linked = new boolean[6];
         int selected = -1;
 
         Wires() {
             super(2, "Починить гирлянду");
-            List<Integer> idx = new ArrayList<>(List.of(0, 1, 2, 3));
+            List<Integer> idx = new ArrayList<>(List.of(0, 1, 2, 3, 4, 5));
             java.util.Collections.shuffle(idx);
-            for (int i = 0; i < 4; i++) right[i] = idx.get(i);
+            for (int i = 0; i < 6; i++) right[i] = idx.get(i);
         }
 
         int ly(int i) {
-            return height / 2 - 70 + i * 46;
+            return height / 2 - 90 + i * 36;
         }
 
         @Override
         public boolean mouseClicked(double mx, double my, int button) {
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 6; i++) {
                 if (Math.abs(mx - (width / 2 - 130)) < 14 && Math.abs(my - ly(i)) < 14 && !linked[i]) selected = i;
                 if (Math.abs(mx - (width / 2 + 130)) < 14 && Math.abs(my - ly(i)) < 14 && selected >= 0) {
                     if (right[i] == selected) linked[selected] = true;
+                    else java.util.Arrays.fill(linked, false);
                     selected = -1;
                     boolean all = true;
                     for (boolean l : linked) if (!l) all = false;
@@ -147,12 +151,12 @@ public final class MiniGames {
         @Override
         public void render(GuiGraphics g, int mx, int my, float pt) {
             super.render(g, mx, my, pt);
-            header(g, "Соедини провода одного цвета: нажми слева, затем справа");
-            for (int i = 0; i < 4; i++) {
+            header(g, "Соедини 6 проводов одного цвета (нажми слева, затем справа). Ошибка сбрасывает всё!");
+            for (int i = 0; i < 6; i++) {
                 int lx = width / 2 - 130, rx = width / 2 + 130;
                 if (linked[i]) {
                     int j = 0;
-                    for (int k = 0; k < 4; k++) if (right[k] == i) j = k;
+                    for (int k = 0; k < 6; k++) if (right[k] == i) j = k;
                     line(g, lx, ly(i), rx, ly(j), colors[i]);
                 }
                 g.fill(lx - 12, ly(i) - 12, lx + 12, ly(i) + 12, selected == i ? 0xFFFFFFFF : colors[i]);
@@ -163,7 +167,7 @@ public final class MiniGames {
 
     // ------------------------------------------------------------ 3. мишура: ритм
     static class Rhythm extends Game {
-        final int[] seq = new int[8];
+        final int[] seq = new int[12];
         int idx, timer;
         static final String[] NAMES = {"W", "A", "S", "D"};
         final Random r = new Random();
@@ -175,7 +179,7 @@ public final class MiniGames {
 
         @Override
         public void tick() {
-            if (++timer > 70) {
+            if (++timer > 50) {
                 timer = 0;
                 idx = 0;
             }
@@ -209,11 +213,11 @@ public final class MiniGames {
             super.render(g, mx, my, pt);
             header(g, "Нажимай кнопки по порядку (W A S D или стрелки) и успевай!");
             for (int i = 0; i < seq.length; i++) {
-                int x = width / 2 - 8 * 24 / 2 + i * 24;
+                int x = width / 2 - 12 * 24 / 2 + i * 24;
                 g.fill(x, height / 2, x + 20, height / 2 + 20, i < idx ? 0xFF30C040 : (i == idx ? 0xFFF0C020 : 0xFF404858));
                 g.drawCenteredString(font, NAMES[seq[i]], x + 10, height / 2 + 6, 0xFF000000);
             }
-            g.fill(width / 2 - 100, height / 2 + 40, width / 2 - 100 + (200 * (70 - timer) / 70), height / 2 + 46, 0xFFE03030);
+            g.fill(width / 2 - 100, height / 2 + 40, width / 2 - 100 + (200 * (50 - timer) / 50), height / 2 + 46, 0xFFE03030);
         }
     }
 
@@ -230,15 +234,15 @@ public final class MiniGames {
 
         @Override
         public void tick() {
-            pos += dir * 4;
+            pos += dir * 6;
             if (pos >= 300 || pos <= 0) dir = -dir;
         }
 
         void hit() {
-            if (pos >= zoneStart && pos <= zoneStart + 60) {
+            if (pos >= zoneStart && pos <= zoneStart + 36) {
                 hits++;
                 zoneStart = 20 + r.nextInt(220);
-                if (hits >= 3) win();
+                if (hits >= 4) win();
             } else hits = 0;
         }
 
@@ -260,10 +264,10 @@ public final class MiniGames {
         @Override
         public void render(GuiGraphics g, int mx, int my, float pt) {
             super.render(g, mx, my, pt);
-            header(g, "Нажми пробел или клик, когда маркер в зелёной зоне. Попаданий: " + hits + " из 3");
+            header(g, "Нажми пробел или клик, когда маркер в зелёной зоне. Попаданий: " + hits + " из 4");
             int x0 = width / 2 - 150, y = height / 2;
             g.fill(x0, y, x0 + 300, y + 20, 0xFF404858);
-            g.fill(x0 + zoneStart, y, x0 + zoneStart + 60, y + 20, 0xFF30C040);
+            g.fill(x0 + zoneStart, y, x0 + zoneStart + 36, y + 20, 0xFF30C040);
             g.fill(x0 + (int) pos - 2, y - 6, x0 + (int) pos + 2, y + 26, 0xFFFFFFFF);
         }
     }

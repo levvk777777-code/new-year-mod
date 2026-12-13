@@ -8,13 +8,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** Строит тёмный заснеженный лес, тропинку и серый замок со статуями. Координаты rel: x от центра, y от земли, z вдоль тропы. */
 public class SceneBuilder {
-    public static final int X_MIN = -80, X_MAX = 80, Z_MIN = -30, Z_MAX = 325;
+    public static final int X_MIN = -80, X_MAX = 80, Z_MIN = 20, Z_MAX = 440;
 
     private static final BlockState LOG = Blocks.SPRUCE_LOG.defaultBlockState();
     private static final BlockState LOG_X = LOG.setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
@@ -31,6 +34,10 @@ public class SceneBuilder {
     private static final BlockState PANE = Blocks.GLASS_PANE.defaultBlockState()
             .setValue(BlockStateProperties.EAST, true).setValue(BlockStateProperties.WEST, true);
     private static final BlockState BUSH = Blocks.SWEET_BERRY_BUSH.defaultBlockState();
+    private static final BlockState VINE = Blocks.VINE.defaultBlockState()
+            .setValue(VineBlock.NORTH, true).setValue(VineBlock.SOUTH, true)
+            .setValue(VineBlock.EAST, true).setValue(VineBlock.WEST, true);
+    private static final BlockState POST = Blocks.SPRUCE_LOG.defaultBlockState();
     private static final BlockState PACKED = Blocks.PACKED_ICE.defaultBlockState();
     private static final BlockState BLUE = Blocks.BLUE_ICE.defaultBlockState();
 
@@ -77,6 +84,7 @@ public class SceneBuilder {
             }
             if (!finished) {
                 buildStructures();
+                purgeItems();
                 finished = true;
             }
             return true;
@@ -102,6 +110,12 @@ public class SceneBuilder {
             for (int z = z0; z <= z1; z++)
                 for (int y = 1; y <= 110; y++)
                     level.setBlock(new BlockPos(x, oy + y, z), air, 2);
+    }
+
+    /** Убираем выпавшие когда-то предметы (например, фонари) из зоны сцены. */
+    private void purgeItems() {
+        AABB box = new AABB(ox + X_MIN, oy - 10, oz + Z_MIN, ox + X_MAX, oy + 140, oz + Z_MAX);
+        for (ItemEntity it : level.getEntitiesOfClass(ItemEntity.class, box)) it.discard();
     }
 
     public void release() {
@@ -163,9 +177,12 @@ public class SceneBuilder {
             for (int z = z0; z <= z1; z++) {
                 int rx = x - ox, rz = z - oz;
                 boolean forestZone = rz < PathMath.COURT_Z;
+                boolean far = rz >= PathMath.FAR_Z0;
                 int px = PathMath.centerXi(rz);
-                boolean onPath = forestZone && Math.abs(rx - px) <= PathMath.HALF;
-                boolean court = !forestZone && Math.abs(rx) <= 52;
+                int fpx = far ? PathMath.farCenterXi(rz) : 0;
+                boolean onPath = (forestZone && Math.abs(rx - px) <= PathMath.HALF)
+                        || (far && Math.abs(rx - fpx) <= PathMath.HALF);
+                boolean court = !forestZone && !far && Math.abs(rx) <= 52;
                 Random r = new Random(x * 341873128712L + z * 132897987541L);
                 rel(rx, -2, rz, DIRT);
                 rel(rx, -1, rz, DIRT);
@@ -175,8 +192,8 @@ public class SceneBuilder {
                     rel(rx, 0, rz, GRASS);
                     rel(rx, 1, rz, Blocks.SNOW.defaultBlockState().setValue(BlockStateProperties.LAYERS, 1 + r.nextInt(3)));
                 }
-                boolean nearPath = forestZone && Math.abs(rx - px) <= 3;
-                boolean treeZone = forestZone ? (rz <= 121 || Math.abs(rx) > 9) : !court;
+                boolean nearPath = (forestZone && Math.abs(rx - px) <= 3) || (far && Math.abs(rx - fpx) <= 3);
+                boolean treeZone = far || (forestZone ? (rz <= 121 || Math.abs(rx) > 9) : !court);
                 if (treeZone && !nearPath) {
                     double d = r.nextDouble();
                     if (d < 0.085) tree(x, z, 16 + r.nextInt(11));
@@ -197,7 +214,7 @@ public class SceneBuilder {
 
     private void branches() {
         Random r = new Random(777);
-        int z = 8;
+        int z = PathMath.START_Z + 8;
         while (z <= 112) {
             int side = r.nextBoolean() ? 1 : -1;
             int px = PathMath.centerXi(z);
@@ -220,8 +237,7 @@ public class SceneBuilder {
                     if (ry >= 11 && Math.abs(rx) > 6) continue;
                     if (ry >= 13 && Math.abs(rx) > 4) continue;
                     boolean gap = Math.abs(rx) <= 1 && ry <= 3;
-                    if (!gap && r.nextInt(14) == 0) continue;
-                    rel(rx, ry, rz, gap ? BUSH : LEAF);
+                    rel(rx, ry, rz, gap ? VINE : LEAF);
                 }
     }
 
@@ -235,38 +251,33 @@ public class SceneBuilder {
     }
 
     private void lamps() {
-        BlockState fence = Blocks.SPRUCE_FENCE.defaultBlockState();
         BlockState lantern = Blocks.LANTERN.defaultBlockState();
         int i = 0;
-        for (int z = 6; z <= 118; z += 12) {
+        for (int z = PathMath.START_Z + 6; z <= 118; z += 12) {
             int side = (i++ % 2 == 0) ? 3 : -3;
             int px = PathMath.centerXi(z) + side;
-            rel(px, 1, z, fence);
+            rel(px, 1, z, POST);
             rel(px, 2, z, lantern);
             clearLeaves(px, z);
         }
         for (int z = 133; z <= 151; z += 6) {
             for (int sx = -5; sx <= 5; sx += 10) {
-                rel(sx, 1, z, fence);
-                rel(sx, 2, z, fence);
-                rel(sx, 3, z, fence);
+                rel(sx, 1, z, POST);
+                rel(sx, 2, z, POST);
+                rel(sx, 3, z, POST);
                 rel(sx, 4, z, lantern);
             }
         }
-    }
-
-    private static BlockState ice(char c) {
-        switch (c) {
-            case '0': return BLUE;
-            case '1': return PACKED;
-            case '2': return Blocks.ICE.defaultBlockState();
-            case '3': return SNOW_BLOCK;
-            case '4': return Blocks.CALCITE.defaultBlockState();
-            default: return Blocks.SEA_LANTERN.defaultBlockState();
+        i = 0;
+        for (int z = PathMath.FAR_Z0 + 8; z <= PathMath.FAR_Z1 - 4; z += 12) {
+            int side = (i++ % 2 == 0) ? 3 : -3;
+            int px = PathMath.farCenterXi(z) + side;
+            rel(px, 1, z, POST);
+            rel(px, 2, z, lantern);
+            clearLeaves(px, z);
         }
     }
 
-    /** Ледяная статуя: настоящий командный блок 16x16x16, один пиксель текстуры равен одному блоку. */
     private void commandBlockStatue(int cx, int cz) {
         int x0 = cx - 8, z0 = cz - 8;
         for (int lx = 0; lx < 16; lx++)
@@ -399,7 +410,7 @@ public class SceneBuilder {
         fill(0, 1, f, 0, 11, f, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState());
         rel(-7, 2, f - 1, Blocks.LANTERN.defaultBlockState());
         rel(6, 2, f - 1, Blocks.LANTERN.defaultBlockState());
-        rel(-7, 1, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
-        rel(6, 1, f - 1, Blocks.SPRUCE_FENCE.defaultBlockState());
+        rel(-7, 1, f - 1, POST);
+        rel(6, 1, f - 1, POST);
     }
 }

@@ -41,7 +41,7 @@ public class Scene {
     private enum Phase { PREP, FADEIN, WALK, KNOCK, PART2 }
     private Part2 part2;
 
-    private static final int[] LINE_Z = {18, 40, 62, 84};
+    private static final int[] LINE_Z = {PathMath.START_Z + 14, PathMath.START_Z + 30, PathMath.START_Z + 46, PathMath.START_Z + 62};
     private static final String[] LINES = {
             "Ты точно уверен, что это здесь?",
             "Уверен. Почти пришли.",
@@ -189,7 +189,7 @@ public class Scene {
                     int n = ps.size();
                     for (int i = 0; i < n; i++) {
                         int off10 = (int) Math.round((i - (n - 1) / 2.0) * 9.0);
-                        PacketDistributor.sendToPlayer(ps.get(i), new ScenePacket(ScenePacket.WALK_ON, "", 0, 0, off10));
+                        PacketDistributor.sendToPlayer(ps.get(i), new ScenePacket(ScenePacket.WALK_ON, "", 0, 1, off10));
                     }
                     phase = Phase.WALK;
                     timer = 0;
@@ -230,7 +230,7 @@ public class Scene {
             int n = ps.size();
             for (int i = 0; i < n; i++) {
                 double off = (i - (n - 1) / 2.0) * 0.9;
-                ps.get(i).teleportTo(level, PathMath.centerX(2) + off + 0.5, oy + 1, 2.5, 0.0F, 8.0F);
+                ps.get(i).teleportTo(level, PathMath.centerX(PathMath.START_Z + 2) + off + 0.5, oy + 1, PathMath.START_Z + 2.5, 0.0F, 8.0F);
             }
             sendAll(new ScenePacket(ScenePacket.TITLE, "", 0, 0, 1));
             sendAll(ScenePacket.of(ScenePacket.FADE_IN));
