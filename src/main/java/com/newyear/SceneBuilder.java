@@ -278,6 +278,18 @@ public class SceneBuilder {
         }
     }
 
+    private static BlockState ice(char c) {
+        switch (c) {
+            case '0': return BLUE;
+            case '1': return PACKED;
+            case '2': return Blocks.ICE.defaultBlockState();
+            case '3': return SNOW_BLOCK;
+            case '4': return Blocks.CALCITE.defaultBlockState();
+            default: return Blocks.SEA_LANTERN.defaultBlockState();
+        }
+    }
+
+    /** Ледяная статуя: настоящий командный блок 16x16x16, один пиксель текстуры равен одному блоку. */
     private void commandBlockStatue(int cx, int cz) {
         int x0 = cx - 8, z0 = cz - 8;
         for (int lx = 0; lx < 16; lx++)
