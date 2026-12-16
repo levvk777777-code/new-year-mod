@@ -11,6 +11,8 @@ public class NpcRenderer extends HumanoidMobRenderer<NpcEntity, PlayerModel<NpcE
     private static final ResourceLocation SANTA = ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "textures/entity/santa.png");
     private static final ResourceLocation SILHOUETTE = ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "textures/entity/silhouette.png");
     private static final ResourceLocation ELF = ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "textures/entity/elf.png");
+    private static final ResourceLocation GRINCH = ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "textures/entity/grinch.png");
+    private static final ResourceLocation LEVVK = ResourceLocation.fromNamespaceAndPath(NewYear.MODID, "textures/entity/levvk.png");
     private final boolean elf;
 
     public NpcRenderer(EntityRendererProvider.Context ctx, boolean slim) {
@@ -20,7 +22,11 @@ public class NpcRenderer extends HumanoidMobRenderer<NpcEntity, PlayerModel<NpcE
 
     @Override
     public ResourceLocation getTextureLocation(NpcEntity entity) {
-        if (elf) return ELF;
-        return entity.getVariant() == 1 ? SILHOUETTE : SANTA;
+        if (elf) return entity.getVariant() == 3 ? GRINCH : ELF;
+        return switch (entity.getVariant()) {
+            case 1 -> SILHOUETTE;
+            case 4 -> LEVVK;
+            default -> SANTA;
+        };
     }
 }

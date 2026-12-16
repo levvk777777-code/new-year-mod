@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class Pen {
     public final ServerLevel level;
     public final int ox, oy, oz;
+    public java.util.List<int[]> rec;
 
     public Pen(ServerLevel level, int ox, int oy, int oz) {
         this.level = level;
@@ -22,6 +23,7 @@ public final class Pen {
     }
 
     public void set(int x, int y, int z, BlockState s) {
+        if (rec != null) rec.add(new int[]{x, y, z});
         level.setBlock(pos(x, y, z), s, 2);
     }
 

@@ -14,10 +14,10 @@ public final class Part2Builder {
     private Part2Builder() {}
 
     public static final int F = PathMath.DOOR_Z;
-    public static final int ROT_Z = 258, ROT_R = 46;
+    public static final int ROT_Z = 248, ROT_R = 46;
     public static final int TERRACE_Z0 = ROT_Z + 48;
     /** Станции мини-игр (x, высота, z). */
-    public static final int[][] STATIONS = {{-15, 2, ROT_Z}, {15, 2, ROT_Z}, {0, 2, ROT_Z - 15}};
+    public static final int[][] STATIONS = {{-15, 1, ROT_Z}, {15, 1, ROT_Z}, {0, 1, ROT_Z - 15}};
 
     public record Label(double x, double y, double z, String text) {}
 
@@ -94,11 +94,12 @@ public final class Part2Builder {
         l.add(new Label(11.5, 13.5, F + 11, "КОНВЕЙЕРЫ"));
         l.add(new Label(-12, 13.5, F + 30, "Склад подарков"));
         l.add(new Label(11.5, 13.5, F + 30, "Склад подарков"));
-        l.add(new Label(0.5, 18.5, F + 50, "Дальше: зал с ёлкой"));
+        l.add(new Label(0.5, 20.5, F + 38, "Дальше: зал с ёлкой"));
+        l.add(new Label(33.5, 5.0, F + 10.5, "Секретная комната! Автор: levvk7777"));
         l.add(new Label(0.5, 10.5, ROT_Z + 44, "Терраса"));
-        l.add(new Label(STATIONS[0][0] + 0.5, 5.2, STATIONS[0][2] + 0.5, "Станция 1: Игрушки"));
-        l.add(new Label(STATIONS[1][0] + 0.5, 5.2, STATIONS[1][2] + 0.5, "Станция 2: Гирлянды"));
-        l.add(new Label(STATIONS[2][0] + 0.5, 5.2, STATIONS[2][2] + 0.5, "Станция 3: Мишура"));
+        l.add(new Label(STATIONS[0][0] + 0.5, 3.3, STATIONS[0][2] + 0.5, "Станция 1: Игрушки"));
+        l.add(new Label(STATIONS[1][0] + 0.5, 3.3, STATIONS[1][2] + 0.5, "Станция 2: Гирлянды"));
+        l.add(new Label(STATIONS[2][0] + 0.5, 3.3, STATIONS[2][2] + 0.5, "Станция 3: Мишура"));
         return l;
     }
 
@@ -140,7 +141,7 @@ public final class Part2Builder {
                 p.set(29, y, z, plank(y, z));
             }
             for (int x = -28; x <= 28; x++) {
-                boolean arch = x >= -11 && x <= 10;
+                boolean arch = x >= -11 && x <= 10 && y <= 24;
                 if (!arch) p.set(x, y, back, plank(y, x));
                 boolean door = x >= -5 && x <= 4 && y <= 12;
                 if (!door && !p.get(x, y, F + 1).is(Blocks.LIGHT)) p.set(x, y, F + 1, plank(y, x));
@@ -252,29 +253,34 @@ public final class Part2Builder {
         for (int[] g : castleGarlands()) p.set(g[0], g[1], g[2], DEAD);
 
         // вход в зал с ёлкой: проход в задней стене и вестибюль
-        for (int y = 1; y <= 30; y++)
+        // призрачная стена с секретной комнатой (без столкновений)
+        BlockState ghost = ModBlocks.GHOST_WALL.get().defaultBlockState();
+        for (int z = F + 10; z <= F + 11; z++)
+            for (int y = 1; y <= 2; y++) {
+                p.set(29, y, z, ghost);
+                p.set(30, y, z, ghost);
+                p.air(31, y, z);
+            }
+        p.fill(31, 0, F + 8, 36, 0, F + 13, b(Blocks.SPRUCE_PLANKS));
+        p.walls(31, 1, F + 8, 36, 4, F + 13, b(Blocks.DARK_OAK_PLANKS));
+        p.fill(31, 5, F + 8, 36, 5, F + 13, b(Blocks.SPRUCE_PLANKS));
+        for (int y = 1; y <= 2; y++)
+            for (int z = F + 10; z <= F + 11; z++) p.air(31, y, z);
+        p.set(34, 4, F + 10, b(Blocks.LANTERN).setValue(LanternBlock.HANGING, true));
+        p.set(34, 3, F + 10, LIGHT);
+        for (int i = 0; i < 6; i++) gift(p, 32 + (i % 3) * 2, F + 12 - (i / 3) * 3, r);
+        p.set(35, 1, F + 9, b(Blocks.CAKE));
+
+        // зал с ёлкой начинается сразу за холлом: без коридора и без стены
+        for (int y = 1; y <= 24; y++)
             for (int x = -11; x <= 10; x++) {
-                p.air(x, y, F + 42);
                 p.air(x, y, F + 41);
+                p.air(x, y, F + 42);
             }
-        for (int z = F + 43; z <= F + 56; z++) {
-            for (int x = -12; x <= 11; x++) {
-                p.set(x, 0, z, floor(x, z));
-                p.set(x, 31, z, plank(31, x));
-                p.set(x, 32, z, b(Blocks.DEEPSLATE_TILES));
-            }
-            for (int y = 1; y <= 30; y++) {
-                p.set(-12, y, z, plank(y, z));
-                p.set(11, y, z, plank(y, z));
-            }
-            for (int x = -2; x <= 1; x++) p.set(x, 1, z, b(Blocks.RED_CARPET));
-        }
-        for (int z : new int[]{F + 46, F + 52}) {
-            chandelier(p, -6, z, 30, 13);
-            chandelier(p, 4, z, 30, 13);
-            p.set(-6, 5, z, LIGHT);
-            p.set(4, 5, z, LIGHT);
-        }
+        for (int x = -11; x <= 10; x++)
+            for (int z = F + 41; z <= F + 52; z++) p.set(x, 0, z, floor(x, z));
+        for (int x = -2; x <= 1; x++)
+            for (int z = F + 41; z <= F + 52; z++) p.set(x, 1, z, b(Blocks.RED_CARPET));
 
         rotunda(p, r);
 
@@ -319,7 +325,9 @@ public final class Part2Builder {
         // проход из вестибюля и выход на террасу
         for (int y = 1; y <= 24; y++)
             for (int x = -11; x <= 10; x++)
-                for (int z = F + 50; z <= F + 58; z++) p.air(x, y, z);
+                for (int z = F + 42; z <= F + 52; z++) p.air(x, y, z);
+        for (int x = -11; x <= 10; x++)
+            for (int z = F + 42; z <= F + 52; z++) p.set(x, 0, z, floor(x, z));
         for (int y = 1; y <= 8; y++)
             for (int x = -3; x <= 2; x++)
                 for (int z = cz + 43; z <= TERRACE_Z0; z++) p.air(x, y, z);
@@ -362,12 +370,16 @@ public final class Part2Builder {
                         p.set(dx, y, cz + dz, leaf);
         }
         // станции мини-игр
-        BlockState[] sc = {b(Blocks.RED_CONCRETE), b(Blocks.GREEN_CONCRETE), b(Blocks.YELLOW_CONCRETE)};
+        BlockState[] sc = {ModBlocks.STATION_TOYS.get().defaultBlockState(), ModBlocks.STATION_GARLAND.get().defaultBlockState(),
+                ModBlocks.STATION_TINSEL.get().defaultBlockState()};
         for (int i = 0; i < 3; i++) {
             int x = STATIONS[i][0], z = STATIONS[i][2];
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dz = -2; dz <= 2; dz++)
+                    if (dx * dx + dz * dz <= 5) p.set(x + dx, 1, z + dz, ((dx + dz) & 1) == 0 ? b(Blocks.RED_CARPET) : b(Blocks.WHITE_CARPET));
             p.set(x, 1, z, sc[i]);
-            p.set(x, 2, z, b(Blocks.LECTERN));
-            p.set(x, 3, z, b(Blocks.SEA_LANTERN));
+            for (int dy = 2; dy <= 4; dy++) p.air(x, dy, z);
+            p.set(x, 4, z, LIGHT);
         }
         // терраса за залом
         for (int x = -22; x <= 22; x++)
@@ -376,7 +388,7 @@ public final class Part2Builder {
                 if (Math.hypot(x, z - cz) > R + 1.5)
                     p.set(x, 1, z, b(Blocks.SNOW).setValue(BlockStateProperties.LAYERS, 2));
             }
-        for (int x = -22; x <= 22; x++) p.set(x, 1, TERRACE_Z0 + 14, b(Blocks.STONE_BRICK_WALL));
+        for (int x = -22; x <= 22; x++) if (x < -2 || x > 1) p.set(x, 1, TERRACE_Z0 + 14, b(Blocks.STONE_BRICK_WALL));
         for (int z = cz + 47; z <= TERRACE_Z0 + 14; z++) {
             if (Math.hypot(-22, z - cz) > R + 1.5) p.set(-22, 1, z, b(Blocks.STONE_BRICK_WALL));
             if (Math.hypot(22, z - cz) > R + 1.5) p.set(22, 1, z, b(Blocks.STONE_BRICK_WALL));
@@ -469,6 +481,31 @@ public final class Part2Builder {
         return l;
     }
 
+    public static List<Object[]> plugCells() {
+        List<Object[]> out = new ArrayList<>();
+        BlockState body = b(Blocks.LIGHT_GRAY_CONCRETE), prong = b(Blocks.IRON_BLOCK), cable = b(Blocks.BLACK_CONCRETE);
+        for (int x = -26; x <= -24; x++)
+            for (int y = TOP_Y + 1; y <= TOP_Y + 3; y++)
+                for (int z = F + 5; z <= F + 6; z++) out.add(new Object[]{x, y, z, body});
+        for (int z = F + 7; z <= F + 9; z++) {
+            out.add(new Object[]{-26, TOP_Y + 2, z, prong});
+            out.add(new Object[]{-24, TOP_Y + 2, z, prong});
+        }
+        for (int z = F + 2; z <= F + 4; z++) out.add(new Object[]{-25, TOP_Y + 1, z, cable});
+        return out;
+    }
+
+    /** Убирает люстру (цепи мешают паркуру). */
+    public static void removeChandelier(Pen p, int x, int z) {
+        for (int y = 12; y <= 30; y++) p.air(x, y, z);
+    }
+
+    public static void permanentLights(Pen p, int x, int z) {
+        p.set(x, 5, z, LIGHT);
+        p.set(x, 10, z, LIGHT);
+        p.set(x, 18, z, LIGHT);
+    }
+
     public static void garlandQuest(Pen p) {
         BlockState rope = ModBlocks.ROPE.get().defaultBlockState();
         for (int z : ROPE_ZS)
@@ -477,10 +514,7 @@ public final class Part2Builder {
         p.fill(-27, TOP_Y, F + 2, -24, TOP_Y, F + 13, b(Blocks.WHITE_WOOL));
         p.fill(-27, TOP_Y, F + 2, -27, TOP_Y, F + 13, b(Blocks.RED_WOOL));
         // вилка: корпус, два штыря, провод
-        p.fill(-26, TOP_Y + 1, F + 5, -24, TOP_Y + 3, F + 6, b(Blocks.LIGHT_GRAY_CONCRETE));
-        p.fill(-26, TOP_Y + 2, F + 7, -26, TOP_Y + 2, F + 9, b(Blocks.IRON_BLOCK));
-        p.fill(-24, TOP_Y + 2, F + 7, -24, TOP_Y + 2, F + 9, b(Blocks.IRON_BLOCK));
-        p.fill(-25, TOP_Y + 1, F + 2, -25, TOP_Y + 1, F + 4, b(Blocks.BLACK_CONCRETE));
+        for (Object[] c : plugCells()) p.set((int) c[0], (int) c[1], (int) c[2], (BlockState) c[3]);
         // полоса препятствий
         for (int z = F + 14; z <= F + 20; z++) p.set(-25, TOP_Y, z, stripe(z));
         int pz = F + 20;
@@ -502,11 +536,13 @@ public final class Part2Builder {
             p.set(l[0], l[1], l[2], LIGHT);
     }
 
-    // ---------------------------------------------------------------- гора
+    // ---------------------------------------------------------------- гора Гринча
 
-    public static final int MOUNTAIN_Z = 481, MOUNTAIN_R = 50, MOUNTAIN_H = 180;
+    public static final int MOUNTAIN_Z = 481, MOUNTAIN_R = 50, MOUNTAIN_H = 110, MB = -14;
+    public static final int SUMMIT_Y = MB + MOUNTAIN_H;
 
-    public static void mountain(Pen p) {
+    /** Гора с паркуром-спиралью и дверью на вершине. cps получает контрольные точки (x, y, z). */
+    public static void mountain(Pen p, List<int[]> cps) {
         BlockState snow = b(Blocks.SNOW_BLOCK), stone = b(Blocks.STONE), deep = b(Blocks.DEEPSLATE), ice = b(Blocks.PACKED_ICE);
         Random r = new Random(11);
         for (int y = 0; y <= MOUNTAIN_H; y++) {
@@ -516,15 +552,138 @@ public final class Part2Builder {
                 for (int dz = -ir; dz <= ir; dz++) {
                     double d = Math.sqrt(dx * dx + dz * dz);
                     if (d > rad || d < rad - 2.2) continue;
-                    BlockState s = y > MOUNTAIN_H * 0.45 ? (r.nextInt(6) == 0 ? ice : snow) : (r.nextInt(5) == 0 ? deep : (y > 20 ? stone : snow));
-                    p.set(dx, y, MOUNTAIN_Z + dz, s);
+                    BlockState s2 = y > MOUNTAIN_H * 0.45 ? (r.nextInt(6) == 0 ? ice : snow) : (r.nextInt(5) == 0 ? deep : (y > 20 ? stone : snow));
+                    p.set(dx, MB + y, MOUNTAIN_Z + dz, s2);
                 }
         }
         for (int dx = -MOUNTAIN_R - 8; dx <= MOUNTAIN_R + 8; dx++)
             for (int dz = -MOUNTAIN_R - 8; dz <= MOUNTAIN_R + 8; dz++)
-                if (dx * dx + dz * dz <= (MOUNTAIN_R + 8) * (MOUNTAIN_R + 8)) p.set(dx, 0, MOUNTAIN_Z + dz, b(Blocks.SNOW_BLOCK));
-        p.fill(-2, MOUNTAIN_H, MOUNTAIN_Z - 2, 2, MOUNTAIN_H + 4, MOUNTAIN_Z + 2, b(Blocks.OCHRE_FROGLIGHT));
-        p.fill(-1, MOUNTAIN_H + 5, MOUNTAIN_Z - 1, 1, MOUNTAIN_H + 6, MOUNTAIN_Z + 1, b(Blocks.SEA_LANTERN));
-        p.set(0, MOUNTAIN_H + 7, MOUNTAIN_Z, LIGHT);
+                if (dx * dx + dz * dz <= (MOUNTAIN_R + 8) * (MOUNTAIN_R + 8)) p.set(dx, MB, MOUNTAIN_Z + dz, snow);
+        // вершина и дверь
+        for (int dx = -9; dx <= 9; dx++)
+            for (int dz = -9; dz <= 9; dz++)
+                if (dx * dx + dz * dz <= 81) p.set(dx, SUMMIT_Y, MOUNTAIN_Z + dz, ((dx + dz) & 1) == 0 ? b(Blocks.POLISHED_DEEPSLATE) : b(Blocks.DEEPSLATE_TILES));
+        int dz0 = 6;
+        p.fill(-4, SUMMIT_Y + 1, MOUNTAIN_Z + dz0, 4, SUMMIT_Y + 8, MOUNTAIN_Z + dz0, b(Blocks.DEEPSLATE_BRICKS));
+        p.fill(-2, SUMMIT_Y + 1, MOUNTAIN_Z + dz0, 2, SUMMIT_Y + 5, MOUNTAIN_Z + dz0, ModBlocks.GHOST_WALL.get().defaultBlockState());
+        p.fill(-4, SUMMIT_Y + 9, MOUNTAIN_Z + dz0, 4, SUMMIT_Y + 9, MOUNTAIN_Z + dz0, b(Blocks.OCHRE_FROGLIGHT));
+        p.set(-5, SUMMIT_Y + 1, MOUNTAIN_Z + dz0 - 1, b(Blocks.SEA_LANTERN));
+        p.set(5, SUMMIT_Y + 1, MOUNTAIN_Z + dz0 - 1, b(Blocks.SEA_LANTERN));
+        p.set(0, SUMMIT_Y + 1, MOUNTAIN_Z + dz0 + 1, LIGHT);
+        // спираль платформ
+        cps.add(new int[]{0, MB + 1, MOUNTAIN_Z - MOUNTAIN_R - 6});
+        double th0 = -Math.PI / 2;
+        for (int k = 0; k < MOUNTAIN_H; k++) {
+            int y = MB + 1 + k;
+            double rad = MOUNTAIN_R * (1.0 - (k + 1.0) / MOUNTAIN_H) + 2.0;
+            double th = th0 + k * 0.06;
+            int x = (int) Math.round(rad * Math.cos(th)), z = MOUNTAIN_Z + (int) Math.round(rad * Math.sin(th));
+            if (k % 25 == 24) {
+                p.fill(x - 2, y, z - 2, x + 2, y, z + 2, b(Blocks.POLISHED_ANDESITE));
+                p.set(x - 2, y + 1, z - 2, b(Blocks.LANTERN));
+                p.set(x + 2, y + 1, z + 2, b(Blocks.LANTERN));
+                cps.add(new int[]{x, y + 1, z});
+            } else if (k % 12 == 11) {
+                p.fill(x, y, z, x + 1, y, z + 1, ice);
+            } else if (k % 17 == 16) {
+                p.set(x, y, z, stone);
+            } else {
+                p.fill(x, y, z, x + 1, y, z + 1, (k & 1) == 0 ? b(Blocks.RED_WOOL) : b(Blocks.WHITE_WOOL));
+            }
+        }
+        p.fill(-2, SUMMIT_Y + 11, MOUNTAIN_Z + dz0, 2, SUMMIT_Y + 14, MOUNTAIN_Z + dz0, b(Blocks.OCHRE_FROGLIGHT));
+        p.set(0, SUMMIT_Y + 15, MOUNTAIN_Z + dz0, LIGHT);
+    }
+
+    // ---------------------------------------------------------------- логово и туннель Гринча
+
+    public static final int[][] TERMINALS = {{-11, 1, 12}, {11, 1, 12}, {0, 1, 34}};
+    public static final int TUNNEL_Z0 = 42, TUNNEL_LEN = 300;
+
+    public static void lair(Pen p) {
+        BlockState tile = b(Blocks.DEEPSLATE_TILES), brick = b(Blocks.DEEPSLATE_BRICKS);
+        for (int x = -16; x <= 16; x++)
+            for (int z = -1; z <= 41; z++) {
+                p.set(x, -1, z, tile);
+                p.set(x, 0, z, tile);
+                p.set(x, 21, z, brick);
+                if (Math.abs(x) == 16 || z == -1 || z == 41)
+                    for (int y = 1; y <= 20; y++) p.set(x, y, z, brick);
+            }
+        for (int x = -3; x <= 3; x++)
+            for (int z = 2; z <= 8; z++) p.set(x, 0, z, b(Blocks.WATER));
+        for (int x = -4; x <= 4; x++)
+            for (int z = 20 - 4; z <= 20 + 4; z++)
+                if (x * x + (z - 20) * (z - 20) <= 20) p.set(x, 0, z, b(Blocks.OBSIDIAN));
+        for (int x = -12; x <= 12; x += 6)
+            for (int z = 4; z <= 38; z += 6) {
+                p.set(x, 20, z, b(Blocks.SEA_LANTERN));
+                p.set(x, 12, z, LIGHT);
+                p.set(x, 4, z, LIGHT);
+            }
+        for (int z = 6; z <= 36; z += 10)
+            for (int sx : new int[]{-15, 15}) {
+                p.set(sx, 8, z, b(Blocks.SEA_LANTERN));
+                p.fill(sx, 9, z, sx, 14, z, b(Blocks.GREEN_WOOL));
+            }
+        BlockState[] term = {ModBlocks.TERMINAL.get().defaultBlockState(), ModBlocks.TERMINAL.get().defaultBlockState(), ModBlocks.TERMINAL.get().defaultBlockState()};
+        for (int i = 0; i < 3; i++) p.set(TERMINALS[i][0], TERMINALS[i][1], TERMINALS[i][2], term[i]);
+        for (int y = 1; y <= 6; y++)
+            for (int x = -3; x <= 3; x++) p.air(x, y, 41);
+    }
+
+    public static List<Label> lairLabels() {
+        List<Label> l = new ArrayList<>();
+        for (int i = 0; i < 3; i++) l.add(new Label(TERMINALS[i][0] + 0.5, 3.3, TERMINALS[i][2] + 0.5, "Терминал " + (i + 1)));
+        return l;
+    }
+
+    public static void doorBlocks(Pen p, boolean closed) {
+        BlockState s = closed ? b(Blocks.IRON_BLOCK) : AIR;
+        for (int y = 1; y <= 6; y++)
+            for (int x = -3; x <= 3; x++) p.set(x, y, 41, s);
+    }
+
+    public static void tunnel(Pen p) {
+        BlockState floorB = b(Blocks.POLISHED_BLACKSTONE), wall = b(Blocks.BLACKSTONE), ceil = b(Blocks.POLISHED_BLACKSTONE_BRICKS);
+        int z1 = TUNNEL_Z0 + TUNNEL_LEN;
+        for (int z = TUNNEL_Z0; z <= z1; z++) {
+            for (int x = -8; x <= 8; x++) {
+                p.set(x, -1, z, floorB);
+                p.set(x, 0, z, floorB);
+                p.set(x, 16, z, ceil);
+            }
+            for (int y = 1; y <= 15; y++) {
+                p.set(-8, y, z, wall);
+                p.set(8, y, z, wall);
+            }
+            if (z % 5 == 0) {
+                p.set(-8, 4, z, b(Blocks.SEA_LANTERN));
+                p.set(8, 4, z, b(Blocks.SEA_LANTERN));
+                p.set(-8, 12, z, b(Blocks.SEA_LANTERN));
+                p.set(8, 12, z, b(Blocks.SEA_LANTERN));
+                p.set(0, 16, z, b(Blocks.SEA_LANTERN));
+                p.set(-6, 8, z, LIGHT);
+                p.set(6, 8, z, LIGHT);
+                p.set(0, 12, z, LIGHT);
+            }
+        }
+        for (int x = -8; x <= 8; x++)
+            for (int y = 0; y <= 16; y++) p.set(x, y, z1 + 1, wall);
+    }
+
+    /** Лава на полу туннеля с каменными площадками для паркура (или обратно камень). */
+    public static void lavaFloor(Pen p, int z0, int z1, boolean lava) {
+        BlockState floorB = b(Blocks.POLISHED_BLACKSTONE), pad = b(Blocks.STONE_BRICKS), lv = b(Blocks.LAVA);
+        for (int z = z0; z <= z1; z++) {
+            int k = Math.round((z - z0) / 5f);
+            int cz = z0 + 5 * k;
+            int cx = Math.floorMod(k * 7919 + 13, 9) - 4;
+            for (int x = -7; x <= 7; x++) {
+                boolean landing = z < z0 + 4;
+                boolean onPad = Math.abs(z - cz) <= 1 && Math.abs(x - cx) <= 1;
+                p.set(x, 0, z, (lava && !landing && !onPad) ? lv : (lava ? pad : floorB));
+            }
+        }
     }
 }

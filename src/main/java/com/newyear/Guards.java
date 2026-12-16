@@ -19,6 +19,7 @@ public class Guards {
     }
 
     private static void keepInModWorld(ServerPlayer sp) {
+        if (Part2.onRespawn(sp)) return;
         ServerLevel sl = Scene.sceneLevel(sp.server);
         if (sl == null || Scene.isActive()) return;
         if (!Scene.nearScene(sp, sl)) Scene.toLobby(sp, sl);

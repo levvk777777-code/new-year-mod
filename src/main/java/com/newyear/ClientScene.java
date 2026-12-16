@@ -310,7 +310,7 @@ public class ClientScene {
                 char c = subMsg.charAt(revealed - 1);
                 if (c != ' ') {
                     float pitch = subPitch + (mc.level != null ? (mc.level.random.nextFloat() - 0.5f) * 0.1f : 0f);
-                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT.value(), pitch, 0.12f));
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT.value(), pitch, 0.3f));
                 }
                 if (revealed >= subMsg.length()) hold = 80;
             }
@@ -481,12 +481,15 @@ public class ClientScene {
             g.fill(0, 0, w, h, a << 24);
         }
         if (!title.isEmpty() && mc.screen == null) {
+            String[] tl = title.split("\n");
             PoseStack ps = g.pose();
-            ps.pushPose();
-            ps.translate(w / 2f, h / 2f - 20, 0);
-            ps.scale(titleScale, titleScale, 1f);
-            g.drawCenteredString(mc.font, title, 0, -4, 0xFFFFFFFF);
-            ps.popPose();
+            for (int i = 0; i < tl.length; i++) {
+                ps.pushPose();
+                ps.translate(w / 2f, h / 2f - 40 + i * (titleScale * 12 + 4), 0);
+                ps.scale(i == 0 ? titleScale : Math.max(1, titleScale - 1), i == 0 ? titleScale : Math.max(1, titleScale - 1), 1f);
+                g.drawCenteredString(mc.font, tl[i], 0, -4, 0xFFFFFFFF);
+                ps.popPose();
+            }
         }
         if (subActive && !subMsg.isEmpty()) {
             Component full = Component.literal(subName).withStyle(ChatFormatting.GOLD)

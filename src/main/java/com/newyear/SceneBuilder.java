@@ -108,7 +108,7 @@ public class SceneBuilder {
         BlockState air = Blocks.AIR.defaultBlockState();
         for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
-                for (int y = 1; y <= 110; y++)
+                for (int y = -22; y <= 110; y++)
                     level.setBlock(new BlockPos(x, oy + y, z), air, 2);
     }
 
@@ -149,25 +149,30 @@ public class SceneBuilder {
     }
 
     private void tree(int x, int z, int h) {
-        for (int i = 1; i <= h; i++) level.setBlock(new BlockPos(x, oy + i, z), LOG, 2);
-        int top = oy + h + 1;
-        for (int y = top; y >= oy + 3; y--) {
+        tree(x, z, h, 0);
+    }
+
+    private void tree(int x, int z, int h, int gy) {
+        int b0 = oy + gy;
+        for (int i = 1; i <= h; i++) level.setBlock(new BlockPos(x, b0 + i, z), LOG, 2);
+        int top = b0 + h + 1;
+        for (int y = top; y >= b0 + 3; y--) {
             int t = top - y;
             int rad = Math.min(3, (t + 1) / 2);
             for (int dx = -rad; dx <= rad; dx++)
                 for (int dz = -rad; dz <= rad; dz++) {
                     if (dx * dx + dz * dz > rad * rad + 1) continue;
-                    if (dx == 0 && dz == 0 && y <= oy + h) continue;
+                    if (dx == 0 && dz == 0 && y <= b0 + h) continue;
                     leaf(x + dx, y, z + dz);
                 }
         }
     }
 
-    private void bush(int x, int z) {
+    private void bush(int x, int z, int gy) {
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
                 for (int y = 1; y <= 2; y++)
-                    if (Math.abs(dx) + Math.abs(dz) < 3) leaf(x + dx, oy + y, z + dz);
+                    if (Math.abs(dx) + Math.abs(dz) < 3) leaf(x + dx, oy + gy + y, z + dz);
     }
 
     private void buildChunk(int ccx, int ccz) {
@@ -184,20 +189,20 @@ public class SceneBuilder {
                         || (far && Math.abs(rx - fpx) <= PathMath.HALF);
                 boolean court = !forestZone && !far && Math.abs(rx) <= 52;
                 Random r = new Random(x * 341873128712L + z * 132897987541L);
-                rel(rx, -2, rz, DIRT);
-                rel(rx, -1, rz, DIRT);
+                int gy = PathMath.groundY(rz);
+                for (int dy = gy - 4; dy <= gy - 1; dy++) rel(rx, dy, rz, DIRT);
                 if (onPath || court) {
-                    rel(rx, 0, rz, SNOW_BLOCK);
+                    rel(rx, gy, rz, SNOW_BLOCK);
                 } else {
-                    rel(rx, 0, rz, GRASS);
-                    rel(rx, 1, rz, Blocks.SNOW.defaultBlockState().setValue(BlockStateProperties.LAYERS, 1 + r.nextInt(3)));
+                    rel(rx, gy, rz, GRASS);
+                    rel(rx, gy + 1, rz, Blocks.SNOW.defaultBlockState().setValue(BlockStateProperties.LAYERS, 1 + r.nextInt(3)));
                 }
                 boolean nearPath = (forestZone && Math.abs(rx - px) <= 3) || (far && Math.abs(rx - fpx) <= 3);
                 boolean treeZone = far || (forestZone ? (rz <= 121 || Math.abs(rx) > 9) : !court);
                 if (treeZone && !nearPath) {
                     double d = r.nextDouble();
-                    if (d < 0.085) tree(x, z, 16 + r.nextInt(11));
-                    else if (d < 0.115) bush(x, z);
+                    if (d < 0.085) tree(x, z, far ? 6 + r.nextInt(5) : 16 + r.nextInt(11), gy);
+                    else if (d < 0.115) bush(x, z, gy);
                 }
             }
         }
@@ -237,7 +242,7 @@ public class SceneBuilder {
                     if (ry >= 11 && Math.abs(rx) > 6) continue;
                     if (ry >= 13 && Math.abs(rx) > 4) continue;
                     boolean gap = Math.abs(rx) <= 1 && ry <= 3;
-                    rel(rx, ry, rz, gap ? VINE : LEAF);
+                    rel(rx, ry, rz, gap ? ModBlocks.SOFT_LEAVES.get().defaultBlockState() : LEAF);
                 }
     }
 
@@ -272,9 +277,9 @@ public class SceneBuilder {
         for (int z = PathMath.FAR_Z0 + 8; z <= PathMath.FAR_Z1 - 4; z += 12) {
             int side = (i++ % 2 == 0) ? 3 : -3;
             int px = PathMath.farCenterXi(z) + side;
-            rel(px, 1, z, POST);
-            rel(px, 2, z, lantern);
-            clearLeaves(px, z);
+            int gy = PathMath.groundY(z);
+            rel(px, gy + 1, z, POST);
+            rel(px, gy + 2, z, lantern);
         }
     }
 

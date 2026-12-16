@@ -57,7 +57,10 @@ public class NpcEntity extends PathfinderMob {
             return true;
         }
         faceTo(x, z);
-        setPos(getX() + dx / d * speed, getY(), getZ() + dz / d * speed);
+        double nx = dx / d * speed, nz = dz / d * speed;
+        net.minecraft.world.phys.AABB box = getBoundingBox().move(nx, 0.1, nz);
+        if (!level().noCollision(this, box)) return true;
+        setPos(getX() + nx, getY(), getZ() + nz);
         return false;
     }
 

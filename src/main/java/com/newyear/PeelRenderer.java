@@ -24,7 +24,7 @@ public class PeelRenderer extends EntityRenderer<BananaPeelEntity> {
     @Override
     public void render(BananaPeelEntity e, float yaw, float pt, PoseStack ps, MultiBufferSource buf, int light) {
         ps.pushPose();
-        ps.translate(0.0, 0.05, 0.0);
+        ps.translate(0.0, 0.14, 0.0);
         boolean flying = e.getDeltaMovement().lengthSqr() > 0.0004;
         ps.mulPose(Axis.XP.rotationDegrees(90f));
         if (flying) ps.mulPose(Axis.ZP.rotationDegrees((e.tickCount + pt) * 25f));

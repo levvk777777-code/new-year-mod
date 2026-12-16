@@ -7,13 +7,19 @@ public final class PathMath {
     public static final int COURT_Z = 129;  // двор начинается здесь
     public static final int DOOR_Z = 158;   // фасад замка
     public static final int START_Z = 46;   // отсюда игроки начинают идти по лесу
-    public static final int FAR_Z0 = 322, FAR_Z1 = 431;   // тропа от террасы до горы
+    public static final int FAR_Z0 = 311, FAR_Z1 = 431;   // тропа от террасы до горы
 
     private PathMath() {}
 
     public static double centerX(double z) {
         double a = Math.max(0.0, Math.min(1.0, (FOREST_END - z) / 25.0));
         return 6.0 * Math.sin(z / 22.0) * a;
+    }
+
+    /** Склон за террасой: замок стоит на холме, лес внизу. */
+    public static int groundY(int rz) {
+        if (rz <= 310) return 0;
+        return -Math.min(14, (rz - 310) / 2);
     }
 
     public static double farCenterX(double z) {

@@ -28,6 +28,7 @@ public class BananaPeelEntity extends ThrowableItemProjectile {
 
     public BananaPeelEntity(Level level, LivingEntity owner) {
         super(ModEntities.PEEL.get(), owner, level);
+        setGlowingTag(true);
     }
 
     @Override
@@ -37,14 +38,18 @@ public class BananaPeelEntity extends ThrowableItemProjectile {
 
     @Override
     protected boolean canHitEntity(Entity e) {
-        return !(e instanceof ArmorStand) && !(e instanceof NpcEntity) && super.canHitEntity(e);
+        if (e instanceof ArmorStand) return false;
+        if (e instanceof NpcEntity n && n.getVariant() != 3) return false;
+        return super.canHitEntity(e);
     }
 
     @Override
     protected void onHit(HitResult result) {
         if (level().isClientSide) return;
         if (result.getType() == HitResult.Type.ENTITY) {
-            slip(((EntityHitResult) result).getEntity());
+            Entity target = ((EntityHitResult) result).getEntity();
+            if (target instanceof NpcEntity n && n.getVariant() == 3) Part2.onGrinchHit();
+            else slip(target);
             discard();
         } else {
             dropping = true;
@@ -55,6 +60,19 @@ public class BananaPeelEntity extends ThrowableItemProjectile {
     @Override
     public void tick() {
         if (!dropping && !landed) {
+            if (!level().isClientSide) {
+                life++;
+                if (life > 220) {
+                    discard();
+                    return;
+                }
+                Vec3 t = Part2.grinchTarget();
+                if (t != null && position().distanceToSqr(t) < 100 * 100) {
+                    Vec3 to = t.subtract(position()).normalize();
+                    setNoGravity(true);
+                    setDeltaMovement(getDeltaMovement().scale(0.75).add(to.scale(0.6)));
+                }
+            }
             super.tick();
             return;
         }

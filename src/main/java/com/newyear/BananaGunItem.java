@@ -21,7 +21,7 @@ public class BananaGunItem extends Item {
         if (!level.isClientSide) {
             BananaPeelEntity peel = new BananaPeelEntity(level, player);
             peel.setItem(new ItemStack(ModItems.BANANA_PEEL.get()));
-            peel.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, 1.3F, 1.0F);
+            peel.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, 1.9F, 0.5F);
             level.addFreshEntity(peel);
             level.playSound(null, player.blockPosition(), SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 0.8F, 1.3F);
         }
