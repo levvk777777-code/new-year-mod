@@ -95,7 +95,7 @@ public final class Part2Builder {
         l.add(new Label(-12, 13.5, F + 30, "Склад подарков"));
         l.add(new Label(11.5, 13.5, F + 30, "Склад подарков"));
         l.add(new Label(0.5, 20.5, F + 38, "Дальше: зал с ёлкой"));
-        l.add(new Label(33.5, 5.0, F + 10.5, "Секретная комната! Автор: levvk7777"));
+        l.add(new Label(33.5, 5.0, F + 10.5, "Скоро что-то будет..."));
         l.add(new Label(0.5, 10.5, ROT_Z + 44, "Терраса"));
         l.add(new Label(STATIONS[0][0] + 0.5, 3.3, STATIONS[0][2] + 0.5, "Станция 1: Игрушки"));
         l.add(new Label(STATIONS[1][0] + 0.5, 3.3, STATIONS[1][2] + 0.5, "Станция 2: Гирлянды"));
